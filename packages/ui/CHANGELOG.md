@@ -4,6 +4,14 @@ Changes to the `@tag-ontology/ui` package, the browser graph views shared by the
 
 ## Unreleased
 
+## 0.1.6 — 2026-12-28
+
+### Fixed
+
+- **Core update:** Built on `tag-ontology` `0.7.2`, which no longer changes other frontmatter when a tag in a note is changed. The graph views are the same as in 0.1.5.
+
+[Full changelog](https://github.com/tag-ontology/tag-ontology/compare/tag-ontology-ui-0.1.5...tag-ontology-ui-0.1.6)
+
 ## 0.1.5 — 2026-12-24
 
 ### Fixed
