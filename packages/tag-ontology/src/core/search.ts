@@ -349,10 +349,9 @@ export class DocumentSearch {
     return property(note, 'title').join(' ').trim() || (first.length === 1 ? first[0]!.text.trim() : '') || fileName(path);
   }
 
-  // The title and the file name, since people remember either.
+  // The title, the file name and the note's own aliases, since people remember any of them.
   private namesOf(path: string): string {
-    const title = this.titleOf(path), name = fileName(path);
-    return title === name ? title : `${title}\n${name}`;
+    return [...new Set([this.titleOf(path), fileName(path), ...property(this.notes.get(path), 'aliases')])].join('\n');
   }
 
   private documentCard(path: string, body?: string): DocumentCard {

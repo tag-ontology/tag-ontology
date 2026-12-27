@@ -338,11 +338,11 @@ Finds notes and returns their frontmatter, not their text: open the note to read
 | Condition | A note meets it when |
 | --- | --- |
 | `--tags` | its tags satisfy the expression: `AND`, `OR`, `NOT` and parentheses, where a space means `AND`. A tag is found by name or alias, ignoring case, and brings its narrower tags; `=tag` is that tag alone. Quote a name with spaces, parentheses or a leading `=`: `'"session timeout" OR oauth'` |
-| `--about` | its title or description shares a word |
-| `--title` | its title or file name has every word. Without a `title` property, the title is the only first-level heading, or else the file name |
+| `--about` | its title, another of its names or its description shares a word. Its names are the title, the file name and the `aliases` property |
+| `--title` | its names together have every word. Without a `title` property, the title is the only first-level heading, or else the file name |
 | `--where` | the property has the value, ignoring case, or one below it: `category=dev` finds `dev` and `dev/git`. A list needs one item that does. `name!=value` is the opposite, and also holds for a note without the property. Repeatable |
 | `--path` | it is the note, is in the folder, or matches the glob, as in `--exclude` |
-| `--body` | its title, file name or text has at least one of the words, or of the `"quoted phrases"`. A phrase is found exactly as it is written, ignoring case, inside a word too: `'"[[Old title"'` |
+| `--body` | its names or text have at least one of the words, or of the `"quoted phrases"`. A phrase is found exactly as it is written, ignoring case, inside a word too: `'"[[Old title"'` |
 
 Notes are ordered by how well `--about` and `--body` match ([BM25](https://en.wikipedia.org/wiki/Okapi_BM25)): more of the words, rarer ones and shorter notes come first. With neither, by path. English words such as `the` and `how` count only when there is no other word. A regular English plural counts as its singular (`countries` finds `country`), and Korean is compared by pairs of syllables, so a particle doesn't hide a word of two syllables or more; a word of one syllable is found when the query is that syllable, alone or with a particle of one syllable that the note uses too.
 
@@ -363,7 +363,7 @@ Notes are ordered by how well `--about` and `--body` match ([BM25](https://en.wi
 - `title`, `description`: read from the property of that name, in any case; a number is taken as text.
 - `properties`: the rest of the frontmatter, including a `title` or `description` that isn't text.
 - `excerpt`: the start of the text, only in place of a missing `description`.
-- `match`: only with `--body`, the line that matched best, cut to 160 characters. Empty when only the title or file name matched.
+- `match`: only with `--body`, the line that matched best, cut to 160 characters. Empty when only a name of the note matched.
 - `length`: characters in the text.
 - `next`: up to five searches worth trying, computed by rule. Each finds something, and not the same notes as this one.
 

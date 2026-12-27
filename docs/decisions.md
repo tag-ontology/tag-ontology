@@ -177,5 +177,6 @@ The `tag-ontology/view` subpath holds the editor-independent view logic shared a
 - **Rejected:** one tool per kind of search (keyword, tag, vector), which can't join conditions; embeddings for descriptions or text; a stored inverted index.
 - **`about` is the title and description:** adding tags to that text helped on medical abstracts with expert tags (nDCG@10 24.9 to 28.3) and hurt on Wikipedia passages with categories (38.8 to 34.0), so tags stay a condition of their own. The description alone finds little (16.6 and 4.5).
 - **`body` is ranked, over the title and text:** on the same questions, counting which words occur scored 22.7 and 36.0, and BM25 with the title 29.8 and 48.3. Without the title it was 28.9 and 43.4. A quoted phrase stays literal, to find links and code.
+- **A note's `aliases` count as its title:** Obsidian uses them as other names of the note, and people search for those.
 - **The caller decides what may be read:** the core knows neither Git nor a project's private folders, so `--files` takes the list of notes instead of the core learning those rules.
 - **Cost:** every run reads every note.

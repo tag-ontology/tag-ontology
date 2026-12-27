@@ -87,9 +87,10 @@ test('any property can be a condition', () => {
 
 test('a single first-level heading is the title, and the file name is still found', () => {
   const heading = (path: string, ...texts: string[]) => ({ ...note(path, [], null, ''), headings: texts.map(text => ({ level: 1, text })) });
-  const some = [heading('cli.md', 'The command line'), heading('daily.md', 'Morning', 'Evening'), note('own.md', [], { title: 'Own' }, '')];
+  const some = [heading('cli.md', 'The command line'), heading('daily.md', 'Morning', 'Evening'), note('own.md', [], { title: 'Own', aliases: ['무선랜 보안', 'WEP'] }, '')];
   assert.deepEqual(search({}, some).searchDocs({ path: '**' }).documents.map(item => item.title), ['The command line', 'daily', 'Own']);
   for (const given of [{ title: 'command' }, { title: 'cli' }, { about: 'cli' }]) assert.deepEqual(paths(given, {}, some), ['cli.md']);
+  for (const given of [{ title: 'wep' }, { about: '무선랜' }, { body: '"무선랜 보안"' }]) assert.deepEqual(paths(given, {}, some), ['own.md']);
 });
 
 test('when about finds nothing, the same words are tried in the text', () => {
