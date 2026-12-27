@@ -6,7 +6,7 @@
 [![docs](https://img.shields.io/badge/docs-tag--ontology-8B5CF6)](https://tag-ontology.github.io/docs/core/installation/)
 [![license](https://img.shields.io/badge/license-Apache--2.0-blue)](https://github.com/tag-ontology/tag-ontology/blob/main/LICENSE)
 
-**Index the map, not the text — core library, vault scanner, shared view models, and CLI for the Tag Ontology ecosystem.**
+**One index for people and AI to find the right book, not a snippet — core library, vault scanner, shared view models, and CLI for the Tag Ontology ecosystem.**
 
 Tag Ontology indexes only the **map** (concept tags, aliases, descriptions, and `broader` / `related` hierarchy) in a human-readable JSON dictionary while leaving original Markdown notes untouched. This package is the shared core used by [Tag Ontology for Obsidian](https://github.com/tag-ontology/obsidian-tag-ontology), [Tag Ontology for VS Code](https://github.com/tag-ontology/vscode-tag-ontology), [TOW (`tag-ontology-wiki`)](https://github.com/tag-ontology/tag-ontology-wiki), and [`@tag-ontology/ui`](https://www.npmjs.com/package/@tag-ontology/ui).
 
@@ -50,7 +50,7 @@ console.log(model.notesFor('ai', true)); // ['Notes/Training.md']
 - [Philosophy](https://github.com/tag-ontology/tag-ontology/blob/main/docs/philosophy.md)
 - [Full CLI & Dictionary Contract](https://github.com/tag-ontology/tag-ontology/blob/main/docs/cli.md)
 - [Browser UI Engine (`@tag-ontology/ui`)](https://www.npmjs.com/package/@tag-ontology/ui)
-- [Changelog](https://github.com/tag-ontology/tag-ontology/blob/main/CHANGELOG.md)
+- [Changelog](https://github.com/tag-ontology/tag-ontology/blob/main/packages/tag-ontology/CHANGELOG.md)
 
 ## License
 
