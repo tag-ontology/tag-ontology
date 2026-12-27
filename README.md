@@ -90,7 +90,7 @@ Node-only vault scanning is under `tag-ontology/vault` (`readDictionary`, `scan`
 | [CLI & Dictionary Contract](docs/cli.md) | Authoritative specification for every CLI command, JSON schema, exit code, and note-parsing rule |
 | [Philosophy](docs/philosophy.md) | “One index for people and AI to find the right book, not a snippet”: why, and the 5 core principles |
 | [Design Decisions](docs/decisions.md) | Architectural decisions and trade-offs |
-| [Changelog (Core)](CHANGELOG.md) · [Changelog (UI)](packages/ui/CHANGELOG.md) | Release history for both npm packages |
+| [Changelog (Core)](packages/tag-ontology/CHANGELOG.md) · [Changelog (UI)](packages/ui/CHANGELOG.md) | Release history for both npm packages |
 | [Contributing](CONTRIBUTING.md) | PR rules and npm OIDC release workflow |
 
 ## License

@@ -50,7 +50,7 @@ console.log(model.notesFor('ai', true)); // ['Notes/Training.md']
 - [Philosophy](https://github.com/tag-ontology/tag-ontology/blob/main/docs/philosophy.md)
 - [Full CLI & Dictionary Contract](https://github.com/tag-ontology/tag-ontology/blob/main/docs/cli.md)
 - [Browser UI Engine (`@tag-ontology/ui`)](https://www.npmjs.com/package/@tag-ontology/ui)
-- [Changelog](https://github.com/tag-ontology/tag-ontology/blob/main/CHANGELOG.md)
+- [Changelog](https://github.com/tag-ontology/tag-ontology/blob/main/packages/tag-ontology/CHANGELOG.md)
 
 ## License
 

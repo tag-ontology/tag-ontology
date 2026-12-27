@@ -9,17 +9,17 @@ For installation see [Installation](installation.md); for full package exports s
 ### Validate a Vault and Inspect Tag Usage
 
 ```sh
-# Validate dictionary syntax, relations, and note tag usage
+# Validate the dictionary: JSON, fields, and relations (notes are not read)
 npx tag-ontology check --root /path/to/vault --json
 
-# Count direct and rolled-up note usage per tag
+# Compare the tags on notes with the dictionary: unregistered, unused, alias, and redundant tags
 npx tag-ontology usage --root /path/to/vault --json
 
 # Inspect a concept and all notes matching it (including descendants)
 npx tag-ontology show machine-learning --notes --root /path/to/vault --json
 
-# Find candidate tags for a query or note
-npx tag-ontology suggest "neural networks" --root /path/to/vault --json
+# Find tags whose name or alias contains a word
+npx tag-ontology suggest neural --root /path/to/vault --json
 ```
 
 ### Safe Two-Step Dictionary Edits (`plan` → `apply`)
@@ -59,11 +59,15 @@ console.log(model.notesFor('ai', true)); // ['Notes/Dropout.md'] (includes desce
 ### Reading and Scanning a Local Vault (Node.js)
 
 ```ts
-import { readDictionary, scan } from 'tag-ontology/vault';
+import { Ontology } from 'tag-ontology';
+import { findDictionary, readDictionary, scan } from 'tag-ontology/vault';
 
-const { dictionary } = await readDictionary('/path/to/vault');
-const snapshot = await scan('/path/to/vault');
-console.log(Object.keys(dictionary).length, snapshot.notes.length);
+const root = '/path/to/vault';
+const { raw } = readDictionary(findDictionary(root)); // tow/, then .tow/, then Tag-Dictionary.json
+const { notes } = scan(root);
+
+const model = new Ontology(raw, notes); // throws when the dictionary has errors
+console.log(model.notesFor('machine-learning', true));
 ```
 
 ## 3. Embedding Shared Graph Views (`@tag-ontology/ui`)

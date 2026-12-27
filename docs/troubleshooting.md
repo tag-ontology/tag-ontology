@@ -18,7 +18,7 @@ Common errors and solutions when using `tag-ontology` (CLI & library) or `@tag-o
 
 ## `check` or `apply --strict` Fails with Exit Code `1`
 
-- **Cause:** The dictionary contains validation errors (such as cycles in `broader`, dangling targets, duplicate aliases) or—under `--strict`—warnings.
+- **Cause:** The dictionary contains validation errors (such as cycles in `broader` or tags that are not in the dictionary) or—under `--strict`—warnings (such as duplicate aliases or empty descriptions).
 - **Fix:** Run `npx tag-ontology check --root /path/to/vault --json` and inspect each issue's `code`, `severity`, and `tag` fields. See [CLI & Dictionary Contract](cli.md) for the complete list of issue codes.
 
 ## `--tags-file` Overlay Key Reported Missing
