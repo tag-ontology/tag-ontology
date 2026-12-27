@@ -1,7 +1,9 @@
 # `@tag-ontology/ui`
 
-[![npm](https://img.shields.io/npm/v/@tag-ontology/ui?logo=npm)](https://www.npmjs.com/package/@tag-ontology/ui)
-[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](https://github.com/tag-ontology/tag-ontology/blob/main/LICENSE)
+[![npm](https://img.shields.io/npm/v/@tag-ontology/ui?label=npm&color=CB3837)](https://www.npmjs.com/package/@tag-ontology/ui)
+[![npm downloads](https://img.shields.io/npm/dm/@tag-ontology/ui?label=npm%20downloads&color=CB3837)](https://www.npmjs.com/package/@tag-ontology/ui)
+[![docs](https://img.shields.io/badge/docs-tag--ontology-8B5CF6)](https://tag-ontology.github.io/docs/core/installation/)
+[![license](https://img.shields.io/badge/license-Apache--2.0-blue)](https://github.com/tag-ontology/tag-ontology/blob/main/LICENSE)
 
 Shared browser graph views for the Tag Ontology ecosystem — powering both [Tag Ontology for Obsidian](https://github.com/tag-ontology/obsidian-tag-ontology) (desktop & mobile) and [Tag Ontology for VS Code](https://github.com/tag-ontology/vscode-tag-ontology). It renders the view models from [`tag-ontology/view`](https://www.npmjs.com/package/tag-ontology) and requires a DOM; for the core library and CLI alone, install `tag-ontology`.
 
