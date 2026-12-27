@@ -9,6 +9,8 @@ export interface SearchNote {
   // Every tag on the note, from any source.
   tags: string[];
   body: string;
+  // The headings of the body. A single one of the first level is the title of a note without a `title` property.
+  headings?: readonly { level: number; text: string }[];
 }
 
 // All given conditions must hold. `about` and `body` also decide the order.
@@ -16,11 +18,12 @@ export interface Conditions {
   tags?: string;
   about?: string;
   title?: string;
-  type?: string;
+  // Frontmatter properties: `name=value`, or `name!=value`.
+  where?: string[];
   path?: string;
   body?: string;
 }
-export const CONDITIONS = ['tags', 'about', 'title', 'type', 'path', 'body'] as const satisfies readonly (keyof Conditions)[];
+export const CONDITIONS = ['tags', 'about', 'title', 'where', 'path', 'body'] as const satisfies readonly (keyof Conditions)[];
 
 export type AboutField = 'title' | 'description' | 'tags' | 'aliases';
 export interface SearchOptions {
@@ -47,7 +50,7 @@ export interface DocumentCard {
   tags: string[];
   // The rest of the frontmatter.
   properties: Record<string, unknown>;
-  // The line that `body` matched best.
+  // The line that `body` matched best; empty when only the title did.
   match?: string;
   // Characters in the body.
   length: number;
@@ -67,6 +70,17 @@ const fold = (text: string) => text.normalize('NFC').toLowerCase();
 const squeeze = (text: string) => fold(text).replace(/[\s_-]+/g, '');
 // Words, or "quoted phrases" kept whole.
 const phrases = (text: string) => [...new Set([...text.matchAll(/"([^"]+)"|([^\s"]+)/g)].map(found => fold(found[1] ?? found[2] ?? '')))];
+
+// A text query as its loose words and its quoted phrases. One with nothing but signs, such as ->, is a phrase itself.
+function parts(query: string): { words: string; quoted: string[] } {
+  const quoted = [...new Set([...query.matchAll(/"([^"]+)"/g)].map(found => fold(found[1] ?? '').trim()).filter(Boolean))];
+  const words = query.replace(/"[^"]+"/g, ' ').replaceAll('"', ' ').trim();
+  return quoted.length || searchTokens(words).length ? { words, quoted } : { words: '', quoted: [fold(words)] };
+}
+
+// name=value or name!=value.
+const WHERE = /^([^=!]+)(!)?=(.*\S.*)$/s;
+const fileName = (path: string) => path.slice(path.lastIndexOf('/') + 1).replace(/\.md$/, '');
 
 const tagWords = (expression: string): string[] => [...expression.matchAll(/[()]|=?"[^"]+"|[^\s()]+/g)].map(found => found[0]);
 
@@ -98,9 +112,17 @@ export function searchTokens(text: string, asked = false): string[] {
   });
 }
 
+// English words that say nothing about a note. They count only when the query has no other.
+const STOP = new Set('a an and are as at be been by can did do does for from had has have how if in into is it its many much of on or s that the their there these they this to was were what when where which who whom whose why will with would'.split(' '));
+function asked(query: string): string[] {
+  const words = [...new Set(searchTokens(query, true))], telling = words.filter(word => !STOP.has(word));
+  return telling.length ? telling : words;
+}
+
 // BM25 over texts counted on the spot. Only texts with at least one of the words get a score.
-function rank(query: string, texts: ReadonlyMap<string, readonly string[]>, k = 1.2, b = 0.75): Map<string, number> {
-  const words = new Set(searchTokens(query, true)), counts = new Map<string, Map<string, number>>(), scores = new Map<string, number>();
+// `counts` starts with what was counted another way: how often a quoted phrase is in each text.
+function rank(query: string, texts: ReadonlyMap<string, readonly string[]>, counts = new Map<string, Map<string, number>>(), k = 1.2, b = 0.75): Map<string, number> {
+  const words = new Set(asked(query)), scores = new Map<string, number>();
   let total = 0;
   for (const [key, tokens] of texts) {
     total += tokens.length;
@@ -128,6 +150,7 @@ export class DocumentSearch {
   private readonly byAlias = new Map<string, string[]>();
   private readonly tagged = new Map<string, Set<string>>();
   private readonly aboutTokens = new Map<string, string[]>();
+  private readonly bodyTokens = new Map<string, string[]>();
   private readonly tagTokens = new Map<string, string[]>();
   private readonly model: Ontology;
   private readonly depth: number;
@@ -158,9 +181,19 @@ export class DocumentSearch {
   }
 
   searchDocs(conditions: Conditions, { limit = 10, offset = 0, next = true }: Page & { next?: boolean } = {}): DocumentResults {
-    const blank = CONDITIONS.find(name => conditions[name] !== undefined && !conditions[name].replaceAll('"', '').trim());
-    if (blank) throw new SearchError(`The ${blank} condition is empty.`);
-    const given = Object.fromEntries(CONDITIONS.flatMap(name => conditions[name]?.trim() ? [[name, conditions[name].trim()]] : [])) as Conditions;
+    const given: Conditions = {};
+    for (const name of CONDITIONS) {
+      if (name === 'where') {
+        const wrong = conditions.where?.find(item => !WHERE.test(item));
+        if (wrong !== undefined) throw new SearchError(`Write the where condition as name=value or name!=value, not ${wrong || 'empty'}.`);
+        if (conditions.where?.length) given.where = conditions.where;
+        continue;
+      }
+      const value = conditions[name];
+      if (value === undefined) continue;
+      if (!value.replaceAll('"', '').trim()) throw new SearchError(`The ${name} condition is empty.`);
+      given[name] = value.trim();
+    }
     if (!Object.keys(given).length) throw new SearchError(`Give at least one condition: ${CONDITIONS.join(', ')}.`);
     const found = this.match(given), order = [...found.keys()].sort((a, b) => (found.get(b) ?? 0) - (found.get(a) ?? 0) || byCodeUnit(a, b));
     return {
@@ -255,21 +288,24 @@ export class DocumentSearch {
   }
 
   private match(conditions: Conditions): Map<string, number> {
-    const { tags, about, title, type, path, body } = conditions;
+    const { tags, about, title, where, path, body } = conditions;
     let found = tags === undefined ? [...this.notes.keys()] : [...this.select(tags)];
     if (title !== undefined) {
       const words = phrases(title);
-      found = found.filter(item => { const name = fold(this.titleOf(item)); return words.every(word => name.includes(word)); });
+      found = found.filter(item => { const name = fold(this.namesOf(item)); return words.every(word => name.includes(word)); });
     }
-    if (type !== undefined) {
-      found = found.filter(item => property(this.notes.get(item), 'type').some(value => fold(value) === fold(type)));
+    for (const condition of where ?? []) {
+      const [, name = '', not, wanted = ''] = WHERE.exec(condition)!, value = fold(wanted.trim());
+      // A value brings what is below it, as a tag and a folder do: dev finds dev/git.
+      const holds = (item: string) => property(this.notes.get(item), name.trim().toLowerCase()).map(fold).some(given => given === value || given.startsWith(`${value}/`));
+      found = found.filter(item => holds(item) === !not);
     }
     if (path !== undefined) {
       const wanted = path.normalize('NFC').replace(/^\.\//, '').replace(/\/$/, ''), pattern = globToRegExp(wanted);
       found = found.filter(item => { const name = item.normalize('NFC'); return name === wanted || name.startsWith(`${wanted}/`) || pattern.test(name); });
     }
     let scores = new Map(found.map(item => [item, 0]));
-    for (const part of [about === undefined ? undefined : this.rankAbout(about), body === undefined ? undefined : this.grep(body)]) {
+    for (const part of [about === undefined ? undefined : this.rankAbout(about), body === undefined ? undefined : this.rankBody(body)]) {
       if (!part) continue;
       // Each is measured against its own best, so neither drowns the other.
       let best = 0;
@@ -283,7 +319,7 @@ export class DocumentSearch {
     if (!this.aboutTokens.size) {
       for (const [path, note] of this.notes) {
         const text: Record<AboutField, () => string[]> = {
-          title: () => [this.titleOf(path)], description: () => property(note, 'description'),
+          title: () => [this.namesOf(path)], description: () => property(note, 'description'),
           tags: () => note.tags.map(tag => tag.replaceAll(/[_/-]/g, ' ')),
           aliases: () => note.tags.flatMap(tag => this.model.entries.get(this.names.get(fold(tag)) ?? tag)?.aliases ?? []),
         };
@@ -293,21 +329,29 @@ export class DocumentSearch {
     return rank(query, this.aboutTokens);
   }
 
-  // Literal text in the body. Notes with more of the words, and rarer ones, score higher.
-  private grep(query: string): Map<string, number> {
-    const scores = new Map<string, number>(), hits = new Map<string, string[]>(phrases(query).map(word => [word, []]));
-    for (const [path, note] of this.notes) {
-      const text = fold(note.body);
-      for (const [word, paths] of hits) if (text.includes(word)) paths.push(path);
+  // The title and the text together: a note's title is often only its file name. A quoted phrase is found as it is written.
+  private rankBody(query: string): Map<string, number> {
+    if (!this.bodyTokens.size) for (const [path, note] of this.notes) this.bodyTokens.set(path, searchTokens(`${this.namesOf(path)}\n${note.body}`));
+    const { words, quoted } = parts(query), counts = new Map<string, Map<string, number>>();
+    for (const phrase of quoted) {
+      const hits = new Map<string, number>();
+      for (const [path, note] of this.notes) {
+        const times = fold(`${this.namesOf(path)}\n${note.body}`).split(phrase).length - 1;
+        if (times) hits.set(path, times);
+      }
+      if (hits.size) counts.set(`"${phrase}"`, hits);
     }
-    for (const paths of hits.values()) {
-      for (const path of paths) scores.set(path, (scores.get(path) ?? 0) + Math.log(1 + this.notes.size / paths.length));
-    }
-    return scores;
+    return rank(words, this.bodyTokens, counts);
   }
 
   private titleOf(path: string): string {
-    return property(this.notes.get(path), 'title').join(' ').trim() || path.slice(path.lastIndexOf('/') + 1).replace(/\.md$/, '');
+    const note = this.notes.get(path), first = note?.headings?.filter(heading => heading.level === 1) ?? [];
+    return property(note, 'title').join(' ').trim() || (first.length === 1 ? first[0]!.text.trim() : '') || fileName(path);
+  }
+
+  // The title, the file name and the note's own aliases, since people remember any of them.
+  private namesOf(path: string): string {
+    return [...new Set([this.titleOf(path), fileName(path), ...property(this.notes.get(path), 'aliases')])].join('\n');
   }
 
   private documentCard(path: string, body?: string): DocumentCard {
@@ -319,7 +363,7 @@ export class DocumentSearch {
     return {
       path, title: this.titleOf(path),
       ...description ? { description } : { excerpt: Array.from(note.body.replace(/\s+/g, ' ').trim()).slice(0, 120).join('') },
-      tags: note.tags, properties, ...body === undefined ? {} : { match: matchingLine(note.body, phrases(body)) }, length: note.body.length,
+      tags: note.tags, properties, ...body === undefined ? {} : { match: matchingLine(note.body, body) }, length: note.body.length,
     };
   }
 
@@ -333,6 +377,8 @@ export class DocumentSearch {
     };
     const { tags } = conditions;
     if (!order.length) {
+      const { about, ...rest } = conditions;
+      if (about !== undefined && conditions.body === undefined) add('the words may be in the text', { ...rest, body: about });
       for (const name of CONDITIONS) {
         if (conditions[name] !== undefined) add(`without ${name}`, Object.fromEntries(Object.entries(conditions).filter(([key]) => key !== name)));
       }
@@ -360,12 +406,15 @@ export class DocumentSearch {
   }
 }
 
-function matchingLine(body: string, words: readonly string[]): string {
+function matchingLine(body: string, query: string): string {
+  const { words, quoted } = parts(query), wanted = asked(words);
   let best = '', most = 0;
   for (const line of body.split('\n')) {
-    const lower = fold(line), held = words.filter(word => lower.includes(word)).length;
+    const tokens = new Set(searchTokens(line)), lower = fold(line);
+    const held = wanted.filter(word => tokens.has(word)).length + quoted.filter(phrase => lower.includes(phrase)).length;
     if (held > most) { best = line.normalize('NFC'); most = held; }
   }
-  const at = Math.max(0, Math.min(...words.map(word => fold(best).indexOf(word)).filter(i => i >= 0), best.length) - 60);
+  const lower = fold(best), word = [...lower.matchAll(/[\p{L}\p{M}\p{N}]+/gu)].find(found => searchTokens(found[0]).some(token => wanted.includes(token)));
+  const at = Math.max(0, Math.min(...quoted.map(phrase => lower.indexOf(phrase)).filter(i => i >= 0), word?.index ?? best.length, best.length) - 60);
   return best.slice(at, at + 160).trim();
 }

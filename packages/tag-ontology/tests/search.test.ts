@@ -39,7 +39,7 @@ test('a tag condition brings aliases and narrower tags, and joins them', () => {
 
 test('every condition must hold', () => {
   assert.deepEqual(paths({ title: '세션' }), ['a/timeout.md']);
-  assert.deepEqual(paths({ type: 'Guide' }), ['a/oauth.md']);
+  assert.deepEqual(paths({ where: ['type=Guide'] }), ['a/oauth.md']);
   for (const path of ['b', 'b/', 'b/*']) assert.deepEqual(paths({ path }), ['b/cache.md', 'b/plain.md']);
   assert.deepEqual(paths({ path: '*' }), []);
   assert.deepEqual(paths({ tags: 'redis', about: '로그인' }), ['a/timeout.md']);
@@ -53,6 +53,50 @@ test('the body is searched only when asked, and the line that matched is shown',
   assert.deepEqual(paths({ body: '"발급 절차"' }), ['a/oauth.md']);
   const both = [...notes, note('c/one.md', [], null, '토큰 토큰 토큰'), note('c/two.md', [], null, '토큰과 캐시')];
   assert.equal(paths({ body: '토큰 캐시' }, {}, both)[0], 'c/two.md');
+});
+
+test('the body is ranked by how often and how rarely its words occur, with the title', () => {
+  const long = 'filler words here '.repeat(60);
+  const some = [note('long.md', [], null, `${long} redis`), note('often.md', [], null, 'redis keeps redis keys'), note('Redis.md', [], null, 'an in-memory store'), note('none.md', [], null, 'nothing')];
+  assert.deepEqual(paths({ body: 'the redis' }, {}, some).slice(0, 2).sort(), ['Redis.md', 'often.md']);
+  assert.equal(search({}, some).searchDocs({ body: 'the redis' }).total, 3);
+  assert.equal(search({}, some).searchDocs({ body: 'redis' }).documents.find(item => item.path === 'Redis.md')?.match, '');
+  // Words that say nothing count only when there is nothing else.
+  assert.deepEqual(paths({ body: 'an' }, {}, some), ['Redis.md']);
+  const korean = [note('1.md', [], null, '캐시를 비운다'), note('2.md', [], null, '열쇠를 바꾼다')];
+  assert.deepEqual(paths({ body: '캐시' }, {}, korean), ['1.md']);
+});
+
+test('a quoted phrase is found as it is written, and any of several is enough', () => {
+  const some = [note('1.md', [], null, 'see [[Old title|it]]'), note('2.md', [], null, 'an old title'), note('3.md', [], null, 'getUserName() -> x'), note('4.md', [], null, 'user, name')];
+  assert.deepEqual(paths({ body: '"[[old title"' }, {}, some), ['1.md']);
+  assert.deepEqual(paths({ body: '"[[Old title" "UserName"' }, {}, some).sort(), ['1.md', '3.md']);
+  assert.deepEqual(paths({ body: '->' }, {}, some), ['3.md']);
+  const long = [note('1.md', [], null, `Many countries signed. ${'More followed later. '.repeat(20)}`)];
+  assert.match(search({}, long).searchDocs({ body: 'countries' }).documents[0]?.match ?? '', /^Many countries signed/);
+  assert.equal(search({}, some).searchDocs({ body: '"username"' }).documents[0]?.match, 'getUserName() -> x');
+});
+
+test('any property can be a condition', () => {
+  const some = [note('1.md', [], { Status: 'Active', category: ['dev/git'] }, ''), note('2.md', [], { status: 'done', category: 'dev', year: 2026 }, ''), note('3.md', [], { category: 'development' }, '')];
+  for (const [where, expected] of [
+    [['status=active'], ['1.md']], [['category=dev'], ['1.md', '2.md']], [['category = dev', 'status!=done'], ['1.md']],
+    [['status!=done'], ['1.md', '3.md']], [['year=2026'], ['2.md']], [['none=x'], []],
+  ] as const) assert.deepEqual(paths({ where: [...where] }, {}, some), expected, where.join());
+  for (const wrong of ['status', 'status=', '=x', '', '!=x']) assert.throws(() => search({}, some).searchDocs({ where: [wrong] }), SearchError, wrong);
+  assert.throws(() => search({}, some).searchDocs({ where: [] }), SearchError);
+});
+
+test('a single first-level heading is the title, and the file name is still found', () => {
+  const heading = (path: string, ...texts: string[]) => ({ ...note(path, [], null, ''), headings: texts.map(text => ({ level: 1, text })) });
+  const some = [heading('cli.md', 'The command line'), heading('daily.md', 'Morning', 'Evening'), note('own.md', [], { title: 'Own', aliases: ['무선랜 보안', 'WEP'] }, '')];
+  assert.deepEqual(search({}, some).searchDocs({ path: '**' }).documents.map(item => item.title), ['The command line', 'daily', 'Own']);
+  for (const given of [{ title: 'command' }, { title: 'cli' }, { about: 'cli' }]) assert.deepEqual(paths(given, {}, some), ['cli.md']);
+  for (const given of [{ title: 'wep' }, { about: '무선랜' }, { body: '"무선랜 보안"' }]) assert.deepEqual(paths(given, {}, some), ['own.md']);
+});
+
+test('when about finds nothing, the same words are tried in the text', () => {
+  assert.deepEqual(search().searchDocs({ about: 'E8624', path: 'b' }).next[0], { conditions: { path: 'b', body: 'E8624' }, total: 1, because: 'the words may be in the text' });
 });
 
 test('a card is the frontmatter, without the body', () => {
@@ -198,6 +242,25 @@ test('the commands read the files as they are now', t => {
   assert.equal(json(['search-docs', '--body', 'retry'], root).doc.total, 1);
   assert.deepEqual((json(['search-tags', '세션', '만료'], root).doc.tags as { tag: string }[])[0]?.tag, 'session-expiry');
   assert.equal(json(['search-tags', '--depth', '0', 'authentication'], root).code, 0);
+});
+
+test('only the notes in --files are read', t => {
+  const root = vault(t), list = join(root, 'list.json');
+  writeFileSync(list, JSON.stringify(['a/oauth.md', 'b/plain.md']));
+  const found = (...args: string[]) => json(['search-docs', '--path', '**', '--files', list, ...args], root).doc;
+  assert.deepEqual((found().documents as { path: string }[]).map(item => item.path), ['a/oauth.md', 'b/plain.md']);
+  assert.equal(found('--exclude', 'b').total, 1);
+  assert.equal(json(['search-tags', 'redis', '--files', list], root).doc.total, 0);
+  writeFileSync(list, '[]');
+  assert.equal(found().total, 0);
+  for (const wrong of ['{}', '[1]', 'x', '["../x.md"]', '["gone.md"]']) {
+    writeFileSync(list, wrong);
+    assert.equal(cli(['search-docs', '--path', '**', '--files', list], root).code, 2, wrong);
+  }
+  assert.equal(cli(['search-docs', '--path', '**', '--files', 'gone.json'], root).code, 2);
+  writeFileSync(list, '["a"]');
+  assert.match(cli(['search-docs', '--path', '**', '--files', list], root).stderr, /a is a folder/);
+  assert.equal(json(['search-docs', '--where', 'type=note', '--where', 'title!=x'], root).doc.total, 1);
 });
 
 test('the commands tell wrong usage and unreadable frontmatter from no result', t => {

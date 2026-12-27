@@ -35,7 +35,8 @@ Only `--json` output, issue codes and exit codes are a contract. The text printe
 | `--limit <n>` | `suggest`, `search-tags`, `search-docs` | Maximum results. Positive integer; default: 10. |
 | `--offset <n>` | `search-tags`, `search-docs` | Results to skip. Default: 0. |
 | `--depth <n>` | `search-tags`, `search-docs` | Levels of narrower tags a tag brings. Default: all of them. |
-| `--tags`, `--about`, `--title`, `--type`, `--path`, `--body` | `search-docs` | The [conditions](#search-docs). |
+| `--tags`, `--about`, `--title`, `--where`, `--path`, `--body` | `search-docs` | The [conditions](#search-docs). |
+| `--files <file>` | `search-tags`, `search-docs` | Read only the notes in this file, a JSON list of paths relative to `--root`. For a caller that decides which notes may be read, for example those Git doesn't ignore. |
 | `--no-next` | `search-docs` | Leave `next` empty. |
 | `--strict` | `check`, `usage`, `plan`, `apply` | Treat warnings, and `usage` findings, as failures (exit code 1). |
 | `--json` | all | Print one JSON document on stdout. See [JSON output](#json-output). |
@@ -303,7 +304,7 @@ Without `--json`, stdout is exactly the resulting dictionary in the same seriali
 > **Experimental.** The fields and ranking of `search-tags` and `search-docs` may change in any release without a new `schemaVersion`, until this note is removed.
 
 ```sh
-tag-ontology search-tags [words…] [--limit N] [--offset N] [--depth N] [--json]
+tag-ontology search-tags [words…] [--files <file>] [--limit N] [--offset N] [--depth N] [--json]
 ```
 
 Finds tags by the words of their name, aliases and description. A tag whose name or alias is the query comes first, then one whose name or alias contains it or is contained in it, then the rest by how well the words match. Without words, lists every tag, those written on the most notes first. Tags that notes use but the dictionary doesn't define are included, with an empty `description`.
@@ -329,21 +330,21 @@ Finds tags by the words of their name, aliases and description. A tag whose name
 > **Experimental**, as [`search-tags`](#search-tags).
 
 ```sh
-tag-ontology search-docs [--tags <condition>] [--about <words>] [--title <words>] [--type <value>] [--path <path>] [--body <words>] [--limit N] [--offset N] [--depth N] [--no-next] [--json]
+tag-ontology search-docs [--tags <condition>] [--about <words>] [--title <words>] [--where <name=value>] [--path <path>] [--body <words>] [--files <file>] [--limit N] [--offset N] [--depth N] [--no-next] [--json]
 ```
 
-Finds notes and returns their frontmatter, not their text: open the note to read it. At least one condition is needed, none may be empty, and a note must meet all of them. Files are read on every run, so there is no index to update.
+Finds notes and returns their frontmatter, not their text: open the note to read it. At least one condition is needed, none may be empty, and a note must meet all of them. Files are read on every run, so there is no index to update. Like `scan`, it doesn't follow `.gitignore`; use `--exclude` or `--files` to keep notes out.
 
 | Condition | A note meets it when |
 | --- | --- |
 | `--tags` | its tags satisfy the expression: `AND`, `OR`, `NOT` and parentheses, where a space means `AND`. A tag is found by name or alias, ignoring case, and brings its narrower tags; `=tag` is that tag alone. Quote a name with spaces, parentheses or a leading `=`: `'"session timeout" OR oauth'` |
-| `--about` | its title or description shares a word |
-| `--title` | its title has every word. Without a `title` property, the title is the file name |
-| `--type` | its `type` property is the value, ignoring case |
+| `--about` | its title, another of its names or its description shares a word. Its names are the title, the file name and the `aliases` property |
+| `--title` | its names together have every word. Without a `title` property, the title is the only first-level heading, or else the file name |
+| `--where` | the property has the value, ignoring case, or one below it: `category=dev` finds `dev` and `dev/git`. A list needs one item that does. `name!=value` is the opposite, and also holds for a note without the property. Repeatable |
 | `--path` | it is the note, is in the folder, or matches the glob, as in `--exclude` |
-| `--body` | its text holds at least one of the words literally, ignoring case. `"Quoted words"` are one phrase |
+| `--body` | its names or text have at least one of the words, or of the `"quoted phrases"`. A phrase is found exactly as it is written, ignoring case, inside a word too: `'"[[Old title"'` |
 
-Notes are ordered by how well `--about` and `--body` match: more of the words, and rarer ones, come first. With neither, by path. For `--about`, a regular English plural counts as its singular (`countries` finds `country`), and Korean is compared by pairs of syllables, so a particle doesn't hide a word of two syllables or more; a word of one syllable is found when the query is that syllable, alone or with a particle of one syllable that the note uses too.
+Notes are ordered by how well `--about` and `--body` match ([BM25](https://en.wikipedia.org/wiki/Okapi_BM25)): more of the words, rarer ones and shorter notes come first. With neither, by path. English words such as `the` and `how` count only when there is no other word. A regular English plural counts as its singular (`countries` finds `country`), and Korean is compared by pairs of syllables, so a particle doesn't hide a word of two syllables or more; a word of one syllable is found when the query is that syllable, alone or with a particle of one syllable that the note uses too.
 
 ```json
 {
@@ -362,7 +363,7 @@ Notes are ordered by how well `--about` and `--body` match: more of the words, a
 - `title`, `description`: read from the property of that name, in any case; a number is taken as text.
 - `properties`: the rest of the frontmatter, including a `title` or `description` that isn't text.
 - `excerpt`: the start of the text, only in place of a missing `description`.
-- `match`: only with `--body`, the line that matched best, cut to 160 characters.
+- `match`: only with `--body`, the line that matched best, cut to 160 characters. Empty when only a name of the note matched.
 - `length`: characters in the text.
 - `next`: up to five searches worth trying, computed by rule. Each finds something, and not the same notes as this one.
 

@@ -35,7 +35,8 @@ npx tag-ontology <command> [arguments] [options]
 | `--limit <n>` | `suggest`, `search-tags`, `search-docs` | 최대 결과 수. 양의 정수이며 기본값은 10입니다. |
 | `--offset <n>` | `search-tags`, `search-docs` | 건너뛸 결과 수. 기본값은 0입니다. |
 | `--depth <n>` | `search-tags`, `search-docs` | 태그에 함께 포함할 하위 태그의 단계 수. 기본값은 전체입니다. |
-| `--tags`, `--about`, `--title`, `--type`, `--path`, `--body` | `search-docs` | [검색 조건](#search-docs)입니다. |
+| `--tags`, `--about`, `--title`, `--where`, `--path`, `--body` | `search-docs` | [검색 조건](#search-docs)입니다. |
+| `--files <file>` | `search-tags`, `search-docs` | 이 파일에 적힌 노트만 읽습니다. `--root` 기준 경로의 JSON 목록입니다. Git이 무시하지 않는 노트처럼, 읽어도 되는 노트를 호출하는 쪽에서 정할 때 씁니다. |
 | `--no-next` | `search-docs` | `next`를 비워 둡니다. |
 | `--strict` | `check`, `usage`, `plan`, `apply` | 경고와 `usage`에서 찾은 항목을 실패로 처리합니다(종료 코드 1). |
 | `--json` | 전체 | 표준 출력에 JSON 문서 하나를 출력합니다. [JSON 출력](#json-출력)을 참고하세요. |
@@ -303,7 +304,7 @@ tag-ontology subset <tag…> [--dictionary <file>] [--names <rule>] [--json]
 > **실험 기능입니다.** 이 안내가 사라지기 전까지 `search-tags`와 `search-docs`의 필드와 순위는 새 `schemaVersion` 없이 어떤 릴리스에서든 바뀔 수 있습니다.
 
 ```sh
-tag-ontology search-tags [words…] [--limit N] [--offset N] [--depth N] [--json]
+tag-ontology search-tags [words…] [--files <file>] [--limit N] [--offset N] [--depth N] [--json]
 ```
 
 이름, 별칭, 설명의 단어로 태그를 찾습니다. 이름이나 별칭이 검색어와 같은 태그가 먼저 나오고, 이름이나 별칭이 검색어를 포함하거나 검색어에 포함되는 태그가 그다음이며, 나머지는 단어가 잘 맞는 순서입니다. 단어를 주지 않으면 노트에 많이 쓰인 순서로 모든 태그를 나열합니다. 노트에서 쓰지만 사전에 없는 태그도 빈 `description`과 함께 포함합니다.
@@ -329,21 +330,21 @@ tag-ontology search-tags [words…] [--limit N] [--offset N] [--depth N] [--json
 > [`search-tags`](#search-tags)와 마찬가지로 **실험 기능입니다**.
 
 ```sh
-tag-ontology search-docs [--tags <condition>] [--about <words>] [--title <words>] [--type <value>] [--path <path>] [--body <words>] [--limit N] [--offset N] [--depth N] [--no-next] [--json]
+tag-ontology search-docs [--tags <condition>] [--about <words>] [--title <words>] [--where <name=value>] [--path <path>] [--body <words>] [--files <file>] [--limit N] [--offset N] [--depth N] [--no-next] [--json]
 ```
 
-노트를 찾아 본문이 아닌 프론트매터를 돌려줍니다. 내용은 노트를 열어 읽으세요. 조건이 하나 이상 필요하고, 빈 조건은 쓸 수 없으며, 노트는 모든 조건을 만족해야 합니다. 실행할 때마다 파일을 읽으므로 갱신할 색인이 없습니다.
+노트를 찾아 본문이 아닌 프론트매터를 돌려줍니다. 내용은 노트를 열어 읽으세요. 조건이 하나 이상 필요하고, 빈 조건은 쓸 수 없으며, 노트는 모든 조건을 만족해야 합니다. 실행할 때마다 파일을 읽으므로 갱신할 색인이 없습니다. `scan`처럼 `.gitignore`는 따르지 않으므로, 노트를 빼려면 `--exclude`나 `--files`를 쓰세요.
 
 | 조건 | 노트가 조건을 만족하는 경우 |
 | --- | --- |
 | `--tags` | 노트의 태그가 식을 만족합니다. `AND`, `OR`, `NOT`, 괄호를 쓸 수 있고 공백은 `AND`입니다. 태그는 대소문자를 무시하고 이름이나 별칭으로 찾으며 하위 태그도 포함합니다. `=tag`는 그 태그만 뜻합니다. 공백이나 괄호가 있거나 `=`로 시작하는 이름은 따옴표로 감쌉니다: `'"session timeout" OR oauth'` |
-| `--about` | 제목이나 설명에 같은 단어가 있습니다 |
-| `--title` | 제목에 모든 단어가 있습니다. `title` 속성이 없으면 파일 이름이 제목입니다 |
-| `--type` | `type` 속성이 그 값입니다(대소문자 무시) |
+| `--about` | 노트의 이름이나 설명에 같은 단어가 있습니다. 이름은 제목, 파일 이름, `aliases` 속성입니다 |
+| `--title` | 노트의 이름들에 모든 단어가 있습니다. `title` 속성이 없으면 하나뿐인 1단계 제목이, 그것도 없으면 파일 이름이 제목입니다 |
+| `--where` | 속성이 그 값이거나 그 아래 값입니다(대소문자 무시). `category=dev`는 `dev`와 `dev/git`을 찾습니다. 목록이면 항목 하나만 맞아도 됩니다. `name!=value`는 반대이고, 그 속성이 없는 노트도 포함합니다. 여러 번 쓸 수 있습니다 |
 | `--path` | 그 노트이거나, 그 폴더에 있거나, `--exclude`와 같은 방식의 glob과 일치합니다 |
-| `--body` | 본문에 단어 중 하나 이상이 그대로 있습니다(대소문자 무시). `"따옴표로 감싼 단어"`는 하나의 구절입니다 |
+| `--body` | 노트의 이름이나 본문에 단어나 `"따옴표로 감싼 구절"`이 하나 이상 있습니다. 구절은 대소문자만 무시하고 적은 그대로 찾으며, 단어의 일부여도 찾습니다: `'"[[옛 제목"'` |
 
-노트는 `--about`과 `--body`가 잘 맞는 순서로 나옵니다. 맞는 단어가 많을수록, 드문 단어일수록 먼저 나옵니다. 둘 다 없으면 경로순입니다. `--about`에서 규칙적인 영어 복수형은 단수형으로 셉니다(`countries`로 `country`를 찾음). 한국어는 두 음절씩 비교하므로 두 음절 이상인 단어는 조사가 붙어도 찾습니다. 한 음절 단어는 검색어가 그 음절뿐이거나, 노트에도 쓰인 한 음절 조사가 붙은 경우에 찾습니다.
+노트는 `--about`과 `--body`가 잘 맞는 순서로 나옵니다([BM25](https://en.wikipedia.org/wiki/Okapi_BM25)). 맞는 단어가 많을수록, 드문 단어일수록, 노트가 짧을수록 먼저 나옵니다. 둘 다 없으면 경로순입니다. `the`, `how` 같은 영어 단어는 다른 단어가 없을 때만 셉니다. 규칙적인 영어 복수형은 단수형으로 셉니다(`countries`로 `country`를 찾음). 한국어는 두 음절씩 비교하므로 두 음절 이상인 단어는 조사가 붙어도 찾습니다. 한 음절 단어는 검색어가 그 음절뿐이거나, 노트에도 쓰인 한 음절 조사가 붙은 경우에 찾습니다.
 
 ```json
 {
@@ -362,7 +363,7 @@ tag-ontology search-docs [--tags <condition>] [--about <words>] [--title <words>
 - `title`, `description`: 대소문자와 관계없이 그 이름의 속성에서 읽으며, 숫자는 텍스트로 다룹니다.
 - `properties`: 나머지 프론트매터입니다. 텍스트가 아닌 `title`이나 `description`도 여기에 들어갑니다.
 - `excerpt`: 본문의 앞부분이며 `description`이 없을 때만 대신 나옵니다.
-- `match`: `--body`일 때만 있습니다. 가장 잘 맞은 줄을 160자로 자른 것입니다.
+- `match`: `--body`일 때만 있습니다. 가장 잘 맞은 줄을 160자로 자른 것입니다. 노트의 이름만 맞았으면 비어 있습니다.
 - `length`: 본문의 글자 수입니다.
 - `next`: 해 볼 만한 검색을 규칙으로 계산해 최대 다섯 개 제시합니다. 모두 결과가 있고, 결과가 이번 검색과 똑같은 것은 없습니다.
 
