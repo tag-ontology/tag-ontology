@@ -19,7 +19,7 @@ npx tag-ontology check --root /path/to/vault --json
 CI나 에이전트 스크립트에서 정확한 버전을 고정하려면 다음과 같이 실행하세요.
 
 ```sh
-npx --yes tag-ontology@0.7.0 check --root /path/to/vault --json
+npx --yes tag-ontology@0.7.2 check --root /path/to/vault --json
 ```
 
 ## 2. 프로젝트 의존성으로 설치하기
