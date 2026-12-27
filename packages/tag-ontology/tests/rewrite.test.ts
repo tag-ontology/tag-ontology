@@ -155,6 +155,10 @@ test('rewriteNoteTag changes only the tag itself, never other frontmatter', () =
     ['tags: [old, OLD, new, x]', 'tags: [new, x]'],
     ['tags: [x, new, old, OLD]', 'tags: [x, new]'],
     ['tags: [old, x, OLD]', 'tags: [new, x]'],
+    // Comments of the entries that stay are kept.
+    ['tags: [\n  new,\n  x, # keep\n  old\n]', 'tags: [\n  new,\n  x, # keep\n]'],
+    ['tags: [new, # why\n  old]', 'tags: [new, # why\n]'],
+    ['tags: [old, # c\n  new]', 'tags: [ # c\n  new]'],
   ] as const) {
     for (const eol of ['\n', '\r\n']) {
       const res = rewriteNoteTag(note(before).replaceAll('\n', eol), 'old', 'new');

@@ -97,8 +97,12 @@ function frontmatterEdits(yamlSource: string, fromLower: string, toTag: string):
       edits.push({ start, end, text: scalarSource(tag.hash + toTag, tag.node, yamlSource.slice(start, end)) });
       keptEnd = end;
     } else if (isSeq(value) && value.flow) {
-      const comma = /^\s*,\s*/.exec(yamlSource.slice(end));
-      edits.push(comma ? { start, end: end + comma[0].length, text: '' } : { start: keptEnd, end, text: '' });
+      // With its comma: the one after it, or for the last entry the one before. A comment stays where it is.
+      const comma = /^\s*,(?:\s*(?![\s#]))?/.exec(yamlSource.slice(end));
+      const lineBreak = yamlSource.lastIndexOf('\n', start);
+      if (comma) edits.push({ start, end: end + comma[0].length, text: '' });
+      else if (!/\s#/.test(yamlSource.slice(keptEnd, start))) edits.push({ start: keptEnd, end, text: '' });
+      else edits.push({ start: /^[ \t]*\n/.test(yamlSource.slice(end)) ? lineBreak : lineBreak + 1, end, text: '' });
     } else {
       // The whole line, with its line break: the one before it when this is the last line.
       const lineStart = yamlSource.lastIndexOf('\n', start - 1) + 1;
