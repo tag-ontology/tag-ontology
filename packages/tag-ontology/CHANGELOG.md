@@ -12,6 +12,10 @@ Changes to the `tag-ontology` package (library and CLI). The [CLI contract](http
 
 - **Opening a large dictionary:** building `Ontology` checks only for errors and no longer computes warnings it then drops. `validate()` takes `errorsOnly` for the same.
 
+### Fixed
+
+- **Changing a tag in a note could change other frontmatter:** `rewriteNoteTag` wrote the whole frontmatter back out, so a long number or one with a leading zero lost digits (`zip: 01234` became `1234`) and spacing changed. It now replaces only the characters of the matching `tags` entries, and keeps mixed line endings.
+
 ## 0.7.1 — 2026-12-24
 
 ### Fixed
