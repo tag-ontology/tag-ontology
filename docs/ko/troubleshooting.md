@@ -1,6 +1,6 @@
 # 문제 해결 가이드
 
-`tag-ontology`(CLI 및 라이브러리) 또는 `@tag-ontology/ui`를 사용할 때 자주 발생하는 오류와 해결 방법을 정리했습니다. 정확한 CLI 종료 코드와 JSON 필드는 [CLI 및 사전 규격](../cli.md)을 참고하세요.
+`tag-ontology`(CLI 및 라이브러리) 또는 `@tag-ontology/ui`를 사용할 때 자주 발생하는 오류와 해결 방법을 정리했습니다. 정확한 CLI 종료 코드와 JSON 필드는 [CLI 및 사전 규격](cli.md)을 참고하세요.
 
 ## Node.js 버전 또는 ESM Import 오류
 
@@ -19,7 +19,7 @@
 ## `check` 또는 `apply --strict`가 종료 코드 `1`로 실패함
 
 - **원인:** 사전에 검증 오류(`broader` 순환 참조, 존재하지 않는 대상 참조, 중복 별칭 등)가 있거나 `--strict` 옵션 사용 시 경고가 발생했습니다.
-- **해결 방법:** `npx tag-ontology check --root /path/to/vault --json`을 실행해 각 항목의 `code`, `severity`, `tag` 필드를 확인하세요. 전체 이슈 코드 목록은 [CLI 및 사전 규격](../cli.md)을 참고하세요.
+- **해결 방법:** `npx tag-ontology check --root /path/to/vault --json`을 실행해 각 항목의 `code`, `severity`, `tag` 필드를 확인하세요. 전체 이슈 코드 목록은 [CLI 및 사전 규격](cli.md)을 참고하세요.
 
 ## `--tags-file` 오버레이 키가 누락된 것으로 보고됨
 

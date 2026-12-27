@@ -12,9 +12,13 @@ Changes to the `tag-ontology` package (library and CLI). The [CLI contract](http
 
 - **Opening a large dictionary:** building `Ontology` checks only for errors and no longer computes warnings it then drops. `validate()` takes `errorsOnly` for the same.
 
+## 0.7.1 — 2026-12-24
+
 ### Fixed
 
 - **Graph center force default:** Match the default strength of Obsidian's built-in Graph view.
+
+[Full changelog](https://github.com/tag-ontology/tag-ontology/compare/tag-ontology-0.7.0...tag-ontology-0.7.1)
 
 ## 0.7.0 — 2026-12-20
 
