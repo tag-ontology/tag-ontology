@@ -4,6 +4,14 @@ Changes to the `tag-ontology` package (library and CLI). The [CLI contract](http
 
 ## Unreleased
 
+## 0.7.2 — 2026-12-28
+
+### Fixed
+
+- **Changing a tag in a note could change other frontmatter:** `rewriteNoteTag` wrote the whole frontmatter back out, so a long number or one with a leading zero lost digits (`zip: 01234` became `1234`) and spacing changed. It now replaces only the characters of the matching `tags` entries, and keeps mixed line endings.
+
+[Full changelog](https://github.com/tag-ontology/tag-ontology/compare/tag-ontology-0.7.1...tag-ontology-0.7.2)
+
 ## 0.7.1 — 2026-12-24
 
 ### Fixed
