@@ -414,6 +414,7 @@ function matchingLine(body: string, query: string): string {
     const held = wanted.filter(word => tokens.has(word)).length + quoted.filter(phrase => lower.includes(phrase)).length;
     if (held > most) { best = line.normalize('NFC'); most = held; }
   }
-  const lower = fold(best), at = Math.max(0, Math.min(...[...quoted, ...wanted].map(word => lower.indexOf(word.replace('^', ''))).filter(i => i >= 0), best.length) - 60);
+  const lower = fold(best), word = [...lower.matchAll(/[\p{L}\p{M}\p{N}]+/gu)].find(found => searchTokens(found[0]).some(token => wanted.includes(token)));
+  const at = Math.max(0, Math.min(...quoted.map(phrase => lower.indexOf(phrase)).filter(i => i >= 0), word?.index ?? best.length, best.length) - 60);
   return best.slice(at, at + 160).trim();
 }

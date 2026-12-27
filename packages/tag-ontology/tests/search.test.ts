@@ -72,6 +72,8 @@ test('a quoted phrase is found as it is written, and any of several is enough', 
   assert.deepEqual(paths({ body: '"[[old title"' }, {}, some), ['1.md']);
   assert.deepEqual(paths({ body: '"[[Old title" "UserName"' }, {}, some).sort(), ['1.md', '3.md']);
   assert.deepEqual(paths({ body: '->' }, {}, some), ['3.md']);
+  const long = [note('1.md', [], null, `Many countries signed. ${'More followed later. '.repeat(20)}`)];
+  assert.match(search({}, long).searchDocs({ body: 'countries' }).documents[0]?.match ?? '', /^Many countries signed/);
   assert.equal(search({}, some).searchDocs({ body: '"username"' }).documents[0]?.match, 'getUserName() -> x');
 });
 
@@ -256,6 +258,8 @@ test('only the notes in --files are read', t => {
     assert.equal(cli(['search-docs', '--path', '**', '--files', list], root).code, 2, wrong);
   }
   assert.equal(cli(['search-docs', '--path', '**', '--files', 'gone.json'], root).code, 2);
+  writeFileSync(list, '["a"]');
+  assert.match(cli(['search-docs', '--path', '**', '--files', list], root).stderr, /a is a folder/);
   assert.equal(json(['search-docs', '--where', 'type=note', '--where', 'title!=x'], root).doc.total, 1);
 });
 
