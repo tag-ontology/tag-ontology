@@ -16,6 +16,15 @@ import { show, type NoteSources } from './show.ts';
 import { subset } from './subset.ts';
 import { checkText, documentsText, editText, issueLines, scanText, showText, suggestText, tagsText, usageText, visible, type EditFields } from './text.ts';
 
+// The notes a caller allows, such as those Git doesn't ignore. Nothing outside the list is opened.
+function readPaths(file: string): string[] {
+  let paths: unknown;
+  try { paths = JSON.parse(readFileSync(file, 'utf8')); }
+  catch (error) { if (error instanceof SyntaxError) throw new UsageError(`${file} isn't valid JSON.`); throw error; }
+  if (!Array.isArray(paths) || !paths.every(path => typeof path === 'string')) throw new UsageError(`${file} must be a JSON list of paths.`);
+  return paths;
+}
+
 function run(): void {
   const args = argumentsOf(process.argv.slice(2));
   if ('info' in args) {
@@ -96,9 +105,9 @@ function run(): void {
     return;
   }
   if (searching) {
-    const read = readNotes(root, { exclude });
-    const notes = read.notes.map(({ path, frontmatter, body, tags, bodyTags }) =>
-      ({ path, frontmatter, body, tags: [...new Set([...tags, ...bodyTags, ...overlay.get(path) ?? []])] }));
+    const read = readNotes(root, { exclude, ...values.files === undefined ? {} : { paths: readPaths(resolve(root, values.files)) } });
+    const notes = read.notes.map(({ path, frontmatter, body, headings, tags, bodyTags }) =>
+      ({ path, frontmatter, body, headings, tags: [...new Set([...tags, ...bodyTags, ...overlay.get(path) ?? []])] }));
     const found = [...read.issues, ...overlayIssues(root, overlay, new Set(notes.map(note => note.path)))];
     const search = new DocumentSearch(new Ontology(file.raw, []), notes, { depth: args.depth });
     const page = { limit: args.limit, offset: args.offset };

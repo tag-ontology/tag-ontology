@@ -36,9 +36,10 @@ Options:
   --tags <condition>    Tags with AND, OR, NOT and ( ); =tag for the tag alone (search-docs)
   --about <words>       Words in the title and description (search-docs)
   --title <words>       Words the title must have (search-docs)
-  --type <value>        The frontmatter type (search-docs)
+  --where <name=value>  A frontmatter property, or name!=value; repeatable (search-docs)
   --path <path>         A note, a folder or a glob (search-docs)
-  --body <words>        Literal text in the body, "phrases" quoted (search-docs)
+  --body <words>        Words in the title and text, best first; "phrases" as written (search-docs)
+  --files <file>        Read only the notes in this JSON list of paths (search-tags, search-docs)
   --no-next             Leave out suggested next searches (search-docs)
   --base <hash>         SHA-256 from plan (apply)
   --json                Print one JSON document
@@ -53,7 +54,7 @@ export function argumentsOf(args: string[]) {
       'tags-file': { type: 'string', multiple: true }, names: { type: 'string' }, strict: { type: 'boolean' }, json: { type: 'boolean' },
       notes: { type: 'boolean' }, exact: { type: 'boolean' }, limit: { type: 'string' }, base: { type: 'string' },
       offset: { type: 'string' }, depth: { type: 'string' }, tags: { type: 'string' }, about: { type: 'string' }, title: { type: 'string' },
-      type: { type: 'string' }, path: { type: 'string' }, body: { type: 'string' }, 'no-next': { type: 'boolean' },
+      where: { type: 'string', multiple: true }, files: { type: 'string' }, path: { type: 'string' }, body: { type: 'string' }, 'no-next': { type: 'boolean' },
       help: { type: 'boolean' }, version: { type: 'boolean' },
     } });
   } catch (error) {
@@ -70,7 +71,7 @@ export function argumentsOf(args: string[]) {
   if (['check', 'usage', 'plan', 'apply'].includes(command)) allowed.add('strict');
   if (command === 'show') { allowed.add('notes'); allowed.add('exact'); }
   if (command === 'suggest' || searching) allowed.add('limit');
-  if (searching) { allowed.add('offset'); allowed.add('depth'); }
+  if (searching) { allowed.add('offset'); allowed.add('depth'); allowed.add('files'); }
   if (command === 'search-docs') for (const name of [...CONDITIONS, 'no-next']) allowed.add(name);
   if (command === 'apply') allowed.add('base');
   for (const key of Object.keys(values)) if (!allowed.has(key)) throw new UsageError(`--${key} is not an option for ${command}.`);
