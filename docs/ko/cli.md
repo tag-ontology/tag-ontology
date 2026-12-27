@@ -1,6 +1,6 @@
 # tag-ontology CLI
 
-> **규격: `schemaVersion` 1, `tag-ontology` 0.4.0-next.1 기준.** JSON 필드, 문제 코드, 종료 코드는 아래 규칙에 따라 버전을 관리합니다. 호환되지 않는 JSON 변경에는 새 스키마 버전이 필요하고, 필드 추가에는 필요하지 않습니다. 규격이 바뀌면 코드보다 이 문서를 먼저 고칩니다.
+> **규격: `schemaVersion` 1.** JSON 필드, 문제 코드, 종료 코드는 아래 규칙에 따라 버전을 관리합니다. 호환되지 않는 JSON 변경에는 새 스키마 버전이 필요하고, 필드 추가에는 필요하지 않습니다. 규격이 바뀌면 코드보다 이 문서를 먼저 고칩니다.
 
 `tag-ontology`는 볼트의 Markdown 노트를 기준으로 태그 사전(`Tag-Dictionary.json`)을 검사하고, 조회하고, 편집합니다. [Obsidian 플러그인](https://github.com/tag-ontology/obsidian-tag-ontology)이 이 패키지를 사용하므로 규칙도 같습니다.
 

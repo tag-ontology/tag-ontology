@@ -47,7 +47,7 @@ npm run check:package   # inspect and install the actual npm tarballs
 1. Branch from `dev` and target `dev`. `main` holds released versions.
 2. Keep each pull request to one change.
 3. Write commit messages and pull request titles in [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/).
-4. A change to a command, a JSON field or an exit code updates [`docs/cli.md`](docs/cli.md), the versioned CLI contract, in the same pull request. Add a line under `## Unreleased` in [`CHANGELOG.md`](CHANGELOG.md).
+4. A change to a command, a JSON field or an exit code updates [`docs/cli.md`](docs/cli.md), the versioned CLI contract, in the same pull request. Add a line under `## Unreleased` in the changelog of the package you changed: [`tag-ontology`](packages/tag-ontology/CHANGELOG.md) or [`@tag-ontology/ui`](packages/ui/CHANGELOG.md).
 
 Contributions are licensed under the [Apache License 2.0](LICENSE).
 
