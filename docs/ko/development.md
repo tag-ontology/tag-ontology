@@ -57,6 +57,6 @@ npm link ../tag-ontology/packages/tag-ontology ../tag-ontology/packages/ui --no-
 
 ## 규격 문서 동기화 유지
 
-- CLI 명령어, 플래그, JSON 출력 필드, 종료 코드를 변경할 때는 같은 PR에서 [`docs/cli.md`](../cli.md)도 함께 업데이트해야 합니다.
+- CLI 명령어, 플래그, JSON 출력 필드, 종료 코드를 변경할 때는 같은 PR에서 [`docs/cli.md`](cli.md)도 함께 업데이트해야 합니다.
 - 사용자에게 보이는 변경 사항은 해당 패키지의 변경 이력(`packages/tag-ontology/CHANGELOG.md` 또는 `packages/ui/CHANGELOG.md`)의 `## Unreleased` 아래에 기록하세요.
 - 릴리스 태깅(`tag-ontology-X.Y.Z`, `tag-ontology-ui-X.Y.Z`)과 npm Trusted Publishing 절차는 [CONTRIBUTING.md](../../CONTRIBUTING.md#releasing-to-npm)를 따르세요.

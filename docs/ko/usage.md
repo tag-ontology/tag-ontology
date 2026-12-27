@@ -2,7 +2,7 @@
 
 이 가이드에서는 `tag-ontology` CLI, JavaScript/TypeScript 라이브러리, `@tag-ontology/ui` 브라우저 그래프 보기의 주요 워크플로를 다룹니다.
 
-설치 방법은 [설치 가이드](installation.md), 전체 패키지 내보내기(export) 목록은 [레퍼런스](reference.md), 정확한 CLI 플래그·JSON 스키마·종료 코드는 [CLI 및 사전 규격](../cli.md)을 참고하세요.
+설치 방법은 [설치 가이드](installation.md), 전체 패키지 내보내기(export) 목록은 [레퍼런스](reference.md), 정확한 CLI 플래그·JSON 스키마·종료 코드는 [CLI 및 사전 규격](cli.md)을 참고하세요.
 
 ## 1. CLI 워크플로
 
