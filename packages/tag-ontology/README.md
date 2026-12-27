@@ -1,8 +1,10 @@
 # tag-ontology
 
-[![npm](https://img.shields.io/npm/v/tag-ontology?logo=npm)](https://www.npmjs.com/package/tag-ontology)
-[![Node](https://img.shields.io/node/v/tag-ontology?logo=nodedotjs)](https://www.npmjs.com/package/tag-ontology)
-[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](https://github.com/tag-ontology/tag-ontology/blob/main/LICENSE)
+[![npm](https://img.shields.io/npm/v/tag-ontology?label=npm&color=CB3837)](https://www.npmjs.com/package/tag-ontology)
+[![npm downloads](https://img.shields.io/npm/dm/tag-ontology?label=npm%20downloads&color=CB3837)](https://www.npmjs.com/package/tag-ontology)
+[![Node.js](https://img.shields.io/node/v/tag-ontology?label=Node.js&color=5FA04E)](https://www.npmjs.com/package/tag-ontology)
+[![docs](https://img.shields.io/badge/docs-tag--ontology-8B5CF6)](https://tag-ontology.github.io/docs/core/installation/)
+[![license](https://img.shields.io/badge/license-Apache--2.0-blue)](https://github.com/tag-ontology/tag-ontology/blob/main/LICENSE)
 
 **One index for people and AI to find the right book, not a snippet — core library, vault scanner, shared view models, and CLI for the Tag Ontology ecosystem.**
 

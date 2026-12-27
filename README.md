@@ -4,11 +4,14 @@
 
 # tag-ontology
 
-[![npm](https://img.shields.io/npm/v/tag-ontology?logo=npm)](https://www.npmjs.com/package/tag-ontology)
-[![npm ui](https://img.shields.io/npm/v/@tag-ontology/ui?logo=npm&label=%40tag-ontology%2Fui)](https://www.npmjs.com/package/@tag-ontology/ui)
-[![CI](https://github.com/tag-ontology/tag-ontology/actions/workflows/ci.yml/badge.svg)](https://github.com/tag-ontology/tag-ontology/actions/workflows/ci.yml)
-[![Node](https://img.shields.io/node/v/tag-ontology?logo=nodedotjs)](https://www.npmjs.com/package/tag-ontology)
-[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+[![npm](https://img.shields.io/npm/v/tag-ontology?label=npm&color=CB3837)](https://www.npmjs.com/package/tag-ontology)
+[![npm downloads](https://img.shields.io/npm/dm/tag-ontology?label=npm%20downloads&color=CB3837)](https://www.npmjs.com/package/tag-ontology)
+[![npm ui](https://img.shields.io/npm/v/@tag-ontology/ui?label=npm%20ui&color=CB3837)](https://www.npmjs.com/package/@tag-ontology/ui)
+[![Node.js](https://img.shields.io/node/v/tag-ontology?label=Node.js&color=5FA04E)](https://www.npmjs.com/package/tag-ontology)
+[![Stars](https://img.shields.io/github/stars/tag-ontology/tag-ontology?style=flat&label=Stars&color=E3B341)](https://github.com/tag-ontology/tag-ontology)
+[![CI](https://img.shields.io/github/actions/workflow/status/tag-ontology/tag-ontology/ci.yml?branch=main&label=CI)](https://github.com/tag-ontology/tag-ontology/actions/workflows/ci.yml)
+[![docs](https://img.shields.io/badge/docs-tag--ontology-8B5CF6)](https://tag-ontology.github.io/docs/core/installation/)
+[![license](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
 **One index for people and AI to find the right book, not a snippet — shared core library, CLI, and browser graph UI for the Tag Ontology ecosystem.**
 
