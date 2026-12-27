@@ -65,4 +65,4 @@ npx tag-ontology --version
 npx tag-ontology check --root /path/to/vault --json
 ```
 
-라이브러리, UI, CLI 워크플로는 [사용 가이드](usage.md)를, 정확한 명령어와 종료 코드 규격은 [CLI 및 사전 규격](../cli.md)을 참고하세요.
+라이브러리, UI, CLI 워크플로는 [사용 가이드](usage.md)를, 정확한 명령어와 종료 코드 규격은 [CLI 및 사전 규격](cli.md)을 참고하세요.

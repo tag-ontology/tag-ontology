@@ -2,7 +2,7 @@
 
 ## Tag Ontology는 벡터 RAG와 어떻게 다른가요?
 
-벡터 RAG는 문서를 청크로 분할하고 텍스트를 임베딩해 유사도 검색을 수행하므로, 문서 단위 구조와 개념 계층이 손실됩니다. 반면 Tag Ontology는 원본 Markdown 파일을 그대로 둔 채 일반 JSON 파일에 **지도**(개념 태그, 별칭, 설명, `broader` / `related` 계층)만 인덱싱합니다. 자세한 내용은 [철학](../philosophy.md)을 참고하세요.
+벡터 RAG는 문서를 청크로 분할하고 텍스트를 임베딩해 유사도 검색을 수행하므로, 문서 단위 구조와 개념 계층이 손실됩니다. 반면 Tag Ontology는 원본 Markdown 파일을 그대로 둔 채 일반 JSON 파일에 **지도**(개념 태그, 별칭, 설명, `broader` / `related` 계층)만 인덱싱합니다. 자세한 내용은 [철학](philosophy.md)을 참고하세요.
 
 ## Node.js 없이 브라우저나 엣지 런타임에서도 `tag-ontology`를 사용할 수 있나요?
 
