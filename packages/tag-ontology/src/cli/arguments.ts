@@ -39,7 +39,7 @@ Options:
   --where <name=value>  A frontmatter property, or name!=value; repeatable (search-docs)
   --path <path>         A note, a folder or a glob (search-docs)
   --body <words>        Words in the title and text, best first; "phrases" as written (search-docs)
-  --files <file>        Read only the notes in this JSON list of paths (search-tags, search-docs)
+  --files <file>        Read only the notes in this JSON list of paths, - for standard input (search-tags, search-docs)
   --no-next             Leave out suggested next searches (search-docs)
   --base <hash>         SHA-256 from plan (apply)
   --json                Print one JSON document

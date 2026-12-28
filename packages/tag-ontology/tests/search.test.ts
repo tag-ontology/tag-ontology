@@ -258,6 +258,9 @@ test('only the notes in --files are read', t => {
     assert.equal(cli(['search-docs', '--path', '**', '--files', list], root).code, 2, wrong);
   }
   assert.equal(cli(['search-docs', '--path', '**', '--files', 'gone.json'], root).code, 2);
+  const piped = cli(['search-docs', '--path', '**', '--files', '-', '--json'], root, '["b/plain.md"]');
+  assert.equal((JSON.parse(piped.stdout) as { total: number }).total, 1);
+  assert.match(cli(['search-docs', '--path', '**', '--files', '-'], root).stderr, /Standard input isn't valid JSON/);
   writeFileSync(list, '["a"]');
   assert.match(cli(['search-docs', '--path', '**', '--files', list], root).stderr, /a is a folder/);
   assert.equal(json(['search-docs', '--where', 'type=note', '--where', 'title!=x'], root).doc.total, 1);

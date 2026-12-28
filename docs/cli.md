@@ -36,7 +36,7 @@ Only `--json` output, issue codes and exit codes are a contract. The text printe
 | `--offset <n>` | `search-tags`, `search-docs` | Results to skip. Default: 0. |
 | `--depth <n>` | `search-tags`, `search-docs` | Levels of narrower tags a tag brings. Default: all of them. |
 | `--tags`, `--about`, `--title`, `--where`, `--path`, `--body` | `search-docs` | The [conditions](#search-docs). |
-| `--files <file>` | `search-tags`, `search-docs` | Read only the notes in this file, a JSON list of paths relative to `--root`. For a caller that decides which notes may be read, for example those Git doesn't ignore. |
+| `--files <file>` | `search-tags`, `search-docs` | Read only the notes in this file, a JSON list of paths relative to `--root`. `-` reads the list from standard input. For a caller that decides which notes may be read, for example those Git doesn't ignore. |
 | `--no-next` | `search-docs` | Leave `next` empty. |
 | `--strict` | `check`, `usage`, `plan`, `apply` | Treat warnings, and `usage` findings, as failures (exit code 1). |
 | `--json` | all | Print one JSON document on stdout. See [JSON output](#json-output). |
