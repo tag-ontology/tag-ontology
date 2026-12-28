@@ -18,6 +18,8 @@ npx tag-ontology <command> [arguments] [options]
 | [`subset <tag…>`](#subset) | Prints selected tags and their broader ancestors as a dictionary | nothing |
 | [`plan <changes.json>`](#plan) | Applies changes in memory and reports the result | nothing |
 | [`apply <changes.json> --base <hash>`](#apply) | Writes the result of `plan` if the dictionary hasn't changed | the dictionary |
+| [`search-tags [words…]`](#search-tags) | Finds tags by name, alias or description *(experimental)* | nothing |
+| [`search-docs`](#search-docs) | Finds notes by conditions on their frontmatter *(experimental)* | nothing |
 
 Only `--json` output, issue codes and exit codes are a contract. The text printed without `--json` is for people and may change in any release.
 
@@ -27,10 +29,15 @@ Only `--json` output, issue codes and exit codes are a contract. The text printe
 | --- | --- | --- |
 | `--root <dir>` | all | Vault folder. Default: the current directory. |
 | `--dictionary <file>` | all but `scan` | Dictionary file, relative to `--root` unless absolute. By default, the CLI uses the first file found in this order: `tow/tag-dictionary.json`, `.tow/tag-dictionary.json`, `Tag-Dictionary.json`. This shared order was introduced in 0.3.0; previously, the default was `Tag-Dictionary.json`. |
-| `--exclude <glob>` | `scan`, `usage`, `show` | Skip notes. Repeatable. See [Notes](#notes). |
-| `--tags-file <file>` | `scan`, `usage`, `show` | JSON object mapping note paths to `{ "tags": string[] }`; repeatable. File paths are relative to `--root` unless absolute. |
+| `--exclude <glob>` | `scan`, `usage`, `show`, `search-tags`, `search-docs` | Skip notes. Repeatable. See [Notes](#notes). |
+| `--tags-file <file>` | `scan`, `usage`, `show`, `search-tags`, `search-docs` | JSON object mapping note paths to `{ "tags": string[] }`; repeatable. File paths are relative to `--root` unless absolute. |
 | `--names <rule>` | all but `scan` | Tag name rule for warnings: `obsidian` (default) or `kebab`. See [`name-format`](#issue-codes). |
-| `--limit <n>` | `suggest` | Maximum results. Positive integer; default: 10. |
+| `--limit <n>` | `suggest`, `search-tags`, `search-docs` | Maximum results. Positive integer; default: 10. |
+| `--offset <n>` | `search-tags`, `search-docs` | Results to skip. Default: 0. |
+| `--depth <n>` | `search-tags`, `search-docs` | Levels of narrower tags a tag brings. Default: all of them. |
+| `--tags`, `--about`, `--title`, `--where`, `--path`, `--body` | `search-docs` | The [conditions](#search-docs). |
+| `--files <file>` | `search-tags`, `search-docs` | Read only the notes in this file, a JSON list of paths relative to `--root`. `-` reads the list from standard input. For a caller that decides which notes may be read, for example those Git doesn't ignore. |
+| `--no-next` | `search-docs` | Leave `next` empty. |
 | `--strict` | `check`, `usage`, `plan`, `apply` | Treat warnings, and `usage` findings, as failures (exit code 1). |
 | `--json` | all | Print one JSON document on stdout. See [JSON output](#json-output). |
 | `--help`, `--version` | — | Print help or the version, exit 0. |
@@ -72,7 +79,7 @@ A note tag **matches** a dictionary tag when the names are equal ignoring case, 
 | --- | --- | --- |
 | 0 | Success. | the result |
 | 1 | Problems found: `issues` has an error, or, with `--strict`, a warning or a `usage` finding. `apply` wrote nothing. | the result |
-| 2 | Wrong usage: unknown command or option, missing or extra argument, a file that can't be read (including a malformed or unreadable `--tags-file`), a changes file that isn't valid JSON or doesn't have the [expected shape](#changes-file), an unknown tag for `show` or `subset`, or no tag for `subset`. | empty; the message is on stderr |
+| 2 | Wrong usage: unknown command or option, missing or extra argument, a file that can't be read (including a malformed or unreadable `--tags-file`), a changes file that isn't valid JSON or doesn't have the [expected shape](#changes-file), an unknown tag for `show`, `subset` or `search-docs`, a condition `search-docs` can't read, or no tag for `subset`. | empty; the message is on stderr |
 | 3 | Conflict: the dictionary's hash isn't the `--base` given to `apply`. Nothing was written. | the result, with `conflict` |
 | 70 | Internal error, a bug. Don't trust stdout. | undefined |
 
@@ -291,6 +298,76 @@ tag-ontology subset <tag…> [--dictionary <file>] [--names <rule>] [--json]
 Finds each requested tag by name, then by name ignoring case, then by alias ignoring case. An unknown tag, or an alias held by several tags, exits 2. If the dictionary has errors, `subset` reports them and exits 1. Each selected tag includes every ancestor reached through `broader`; duplicate ancestors in diamond-shaped hierarchies appear once. Entries are copied with all stored fields, while `related` references outside the result are removed (and an empty `related` field is omitted).
 
 Without `--json`, stdout is exactly the resulting dictionary in the same serialization used for dictionary files. With `--json`, the common envelope includes the result in `dictionary`. The command writes nothing.
+
+### search-tags
+
+> **Experimental.** The fields and ranking of `search-tags` and `search-docs` may change in any release without a new `schemaVersion`, until this note is removed.
+
+```sh
+tag-ontology search-tags [words…] [--files <file>] [--limit N] [--offset N] [--depth N] [--json]
+```
+
+Finds tags by the words of their name, aliases and description. A tag whose name or alias is the query comes first; when there is none, those with a similar name or alias, as `usage` compares them. Then one whose name or alias contains it or is contained in it, then the rest by how well the words match. Without words, lists every tag, those written on the most notes first. Tags that notes use but the dictionary doesn't define are included, with an empty `description`.
+
+```json
+{
+  "schemaVersion": 1, "command": "search-tags", "ok": true, "issues": [],
+  "total": 1,
+  "tags": [{
+    "tag": "session-expiry", "documents": 4,
+    "aliases": ["session timeout"], "description": "When a sign-in stops being valid.",
+    "broader": [{ "tag": "authentication", "documents": 23 }], "narrower": [], "related": []
+  }]
+}
+```
+
+- `total`: how many tags match, before `--limit` and `--offset`.
+- `documents`: notes with the tag or a narrower one.
+- `narrower`: at most ten, those with the most `documents` first.
+
+### search-docs
+
+> **Experimental**, as [`search-tags`](#search-tags).
+
+```sh
+tag-ontology search-docs [--tags <condition>] [--about <words>] [--title <words>] [--where <name=value>] [--path <path>] [--body <words>] [--files <file>] [--limit N] [--offset N] [--depth N] [--no-next] [--json]
+```
+
+Finds notes and returns their frontmatter, not their text: open the note to read it. At least one condition is needed, none may be empty, and a note must meet all of them. Files are read on every run, so there is no index to update. Like `scan`, it doesn't follow `.gitignore`; use `--exclude` or `--files` to keep notes out.
+
+| Condition | A note meets it when |
+| --- | --- |
+| `--tags` | its tags satisfy the expression: `AND`, `OR`, `NOT` and parentheses, where a space means `AND`. A tag is found by name or alias, ignoring case, and brings its narrower tags; `=tag` is that tag alone. Quote a name with spaces, parentheses or a leading `=`: `'"session timeout" OR oauth'` |
+| `--about` | its title, another of its names or its description shares a word. Its names are the title, the file name and the `aliases` property |
+| `--title` | its names together have every word. Without a `title` property, the title is the only first-level heading, or else the file name |
+| `--where` | the property has the value, ignoring case, or one below it: `category=dev` finds `dev` and `dev/git`. A list needs one item that does. `name!=value` is the opposite, and also holds for a note without the property. Repeatable |
+| `--path` | it is the note, is in the folder, or matches the glob, as in `--exclude` |
+| `--body` | its names or text have at least one of the words, or of the `"quoted phrases"`. A phrase is found exactly as it is written, ignoring case, inside a word too: `'"[[Old title"'` |
+
+Notes are ordered by how well `--about` and `--body` match ([BM25](https://en.wikipedia.org/wiki/Okapi_BM25)): more of the words, rarer ones and shorter notes come first. With neither, by path. English words such as `the` and `how` count only when there is no other word. A regular English plural counts as its singular (`countries` finds `country`), and Korean is compared by pairs of syllables, so a particle doesn't hide a word of two syllables or more; a word of one syllable is found when the query is that syllable, alone or with a particle of one syllable that the note uses too.
+
+```json
+{
+  "schemaVersion": 1, "command": "search-docs", "ok": true, "issues": [],
+  "total": 4,
+  "documents": [{
+    "path": "notes/session-timeout.md", "title": "Session timeout", "description": "Why sign-in ends after 30 minutes.",
+    "tags": ["session-expiry", "redis"], "properties": { "type": "note" }, "length": 1840
+  }],
+  "next": [{ "conditions": { "tags": "authentication" }, "total": 23, "because": "authentication is broader than session-expiry" }]
+}
+```
+
+- `total`: how many notes match, before `--limit` and `--offset`. No match is success, with `total` 0.
+- `tags`: from the frontmatter, the body and `--tags-file`.
+- `title`, `description`: read from the property of that name, in any case; a number is taken as text.
+- `properties`: the rest of the frontmatter, including a `title` or `description` that isn't text.
+- `excerpt`: the start of the text, only in place of a missing `description`.
+- `match`: only with `--body`, the line that matched best, cut to 160 characters. Empty when only a name of the note matched.
+- `length`: characters in the text.
+- `next`: up to five searches worth trying, computed by rule. Each finds something, and not the same notes as this one. When the words of `--body` or `--about` name a tag, its notes and a search for its other names come first.
+
+An unknown tag or an expression that can't be read exits 2. A note whose frontmatter can't be read is still searched by its text, and reported in `issues`.
 
 ### plan
 

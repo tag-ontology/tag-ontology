@@ -8,8 +8,8 @@ import { fileURLToPath } from 'node:url';
 export const fixture = fileURLToPath(new URL('fixtures/vault/', import.meta.url));
 const main = fileURLToPath(new URL('../src/cli/main.ts', import.meta.url));
 
-export function cli(args: string[], cwd = fixture) {
-  const run = spawnSync(process.execPath, [main, ...args], { cwd, encoding: 'utf8' });
+export function cli(args: string[], cwd = fixture, input = '') {
+  const run = spawnSync(process.execPath, [main, ...args], { cwd, encoding: 'utf8', input });
   return { code: run.status, stdout: run.stdout, stderr: run.stderr };
 }
 

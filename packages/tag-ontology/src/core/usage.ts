@@ -29,7 +29,7 @@ function commonLength(a: readonly string[], b: readonly string[]): number {
   return previous[b.length] ?? 0;
 }
 
-function similar(a: string, b: string): boolean {
+export function similar(a: string, b: string): boolean {
   if (a.replaceAll('-', '') === b.replaceAll('-', '')) return true;
   // By character (code point), as Python counts: a letter outside the BMP is two UTF-16 units of a string.
   const x = Array.from(a), y = Array.from(b), total = x.length + y.length;
