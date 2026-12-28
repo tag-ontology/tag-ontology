@@ -1,6 +1,6 @@
 // What the CLI prints without --json. It is for people, not a contract (docs/cli.md), so it may change in any release.
 import type { EntryDiff } from '../core/plan.ts';
-import type { DocumentResults, TagResults } from '../core/search.ts';
+import type { Conditions, DocumentResults, TagResults } from '../core/search.ts';
 import type { Usage } from '../core/usage.ts';
 import type { Issue } from '../core/validate.ts';
 import type { ScannedNote } from '../vault/scan.ts';
@@ -119,11 +119,15 @@ export function tagsText({ total, tags }: TagResults): string[] {
   ]), `${tags.length} of ${count(total, 'tag')}`] : ['No matching tags.'];
 }
 
+// Conditions as options to run, each quoted whole for a shell.
+const asked = (conditions: Conditions) => Object.entries(conditions).flatMap(([name, value]: [string, string | string[]]) =>
+  (typeof value === 'string' ? [value] : value).map(one => `'--${name}=${one.replaceAll("'", `'\\''`)}'`)).join(' ');
+
 export function documentsText({ total, documents, next }: DocumentResults): string[] {
   return [
     ...documents.flatMap(item => [`${item.path}  ${item.title}`, `  ${item.description ?? item.excerpt ?? ''}`,
       ...item.match ? [`  > ${item.match}`] : [], ...item.tags.length ? [`  tags: ${item.tags.join(', ')}`] : []]),
     total ? `${documents.length} of ${count(total, 'note')}` : 'No matching notes.',
-    ...next.map(item => `Next: ${Object.entries(item.conditions).flatMap(([name, value]) => [value].flat().map(one => `'--${name}=${one.replaceAll("'", `'\\''`)}'`)).join(' ')}  ${count(item.total, 'note')}, ${item.because}`),
+    ...next.map(item => `Next: ${asked(item.conditions)}  ${count(item.total, 'note')}, ${item.because}`),
   ];
 }
