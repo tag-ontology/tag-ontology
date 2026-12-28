@@ -17,9 +17,10 @@ import { subset } from './subset.ts';
 import { checkText, documentsText, editText, issueLines, scanText, showText, suggestText, tagsText, usageText, visible, type EditFields } from './text.ts';
 
 // The notes a caller allows, such as those Git doesn't ignore. Nothing outside the list is opened.
-function readPaths(file: string, root: string): string[] {
+function readPaths(value: string, root: string): string[] {
+  const file = value === '-' ? 'Standard input' : resolve(root, value);
   let paths: unknown;
-  try { paths = JSON.parse(readFileSync(file, 'utf8')); }
+  try { paths = JSON.parse(readFileSync(value === '-' ? 0 : file, 'utf8')); }
   catch (error) { if (error instanceof SyntaxError) throw new UsageError(`${file} isn't valid JSON.`); throw error; }
   if (!Array.isArray(paths) || !paths.every(path => typeof path === 'string')) throw new UsageError(`${file} must be a JSON list of paths.`);
   const folder = paths.find(path => statSync(resolve(root, path), { throwIfNoEntry: false })?.isDirectory());
@@ -107,7 +108,7 @@ function run(): void {
     return;
   }
   if (searching) {
-    const read = readNotes(root, { exclude, ...values.files === undefined ? {} : { paths: readPaths(resolve(root, values.files), root) } });
+    const read = readNotes(root, { exclude, ...values.files === undefined ? {} : { paths: readPaths(values.files, root) } });
     const notes = read.notes.map(({ path, frontmatter, body, headings, tags, bodyTags }) =>
       ({ path, frontmatter, body, headings, tags: [...new Set([...tags, ...bodyTags, ...overlay.get(path) ?? []])] }));
     const found = [...read.issues, ...overlayIssues(root, overlay, new Set(notes.map(note => note.path)))];

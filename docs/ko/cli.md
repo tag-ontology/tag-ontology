@@ -36,7 +36,7 @@ npx tag-ontology <command> [arguments] [options]
 | `--offset <n>` | `search-tags`, `search-docs` | 건너뛸 결과 수. 기본값은 0입니다. |
 | `--depth <n>` | `search-tags`, `search-docs` | 태그에 함께 포함할 하위 태그의 단계 수. 기본값은 전체입니다. |
 | `--tags`, `--about`, `--title`, `--where`, `--path`, `--body` | `search-docs` | [검색 조건](#search-docs)입니다. |
-| `--files <file>` | `search-tags`, `search-docs` | 이 파일에 적힌 노트만 읽습니다. `--root` 기준 경로의 JSON 목록입니다. Git이 무시하지 않는 노트처럼, 읽어도 되는 노트를 호출하는 쪽에서 정할 때 씁니다. |
+| `--files <file>` | `search-tags`, `search-docs` | 이 파일에 적힌 노트만 읽습니다. `--root` 기준 경로의 JSON 목록입니다. `-`를 주면 표준 입력에서 목록을 읽습니다. Git이 무시하지 않는 노트처럼, 읽어도 되는 노트를 호출하는 쪽에서 정할 때 씁니다. |
 | `--no-next` | `search-docs` | `next`를 비워 둡니다. |
 | `--strict` | `check`, `usage`, `plan`, `apply` | 경고와 `usage`에서 찾은 항목을 실패로 처리합니다(종료 코드 1). |
 | `--json` | 전체 | 표준 출력에 JSON 문서 하나를 출력합니다. [JSON 출력](#json-출력)을 참고하세요. |
