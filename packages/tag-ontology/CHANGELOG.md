@@ -4,13 +4,19 @@ Changes to the `tag-ontology` package (library and CLI). The [CLI contract](http
 
 ## Unreleased
 
+## 0.8.0 — 2026-12-28
+
+Adds experimental commands that search notes from the files as they are, with no index. Existing commands, fields and exit codes are unchanged.
+
 ### Added
 
-- **Document search (experimental):** `search-tags` finds tags by name, alias or description, and `search-docs` finds notes by tag expression, words in the title and description, any frontmatter property, path, or words in the text, the best matches first. Both read the files as they are, with no index and no embeddings, and return frontmatter instead of text. `--files` limits them to the notes a caller allows, from a file or from standard input (`-`). The library exports `DocumentSearch`, and `readNotes` from `tag-ontology/vault`.
+- **Document search (experimental):** `search-tags` finds tags by name, alias or description, and `search-docs` finds notes by tag expression, words in the title and description, any frontmatter property, path, or words in the text, the best matches first. Both read the files as they are, with no index and no embeddings, and return frontmatter instead of text. `--files` limits them to the notes a caller allows, from a file or from standard input (`-`). `next` lists other searches worth trying, such as the tag that a word names. The library exports `DocumentSearch`, and `readNotes` from `tag-ontology/vault`.
 
 ### Changed & Performance
 
 - **Opening a large dictionary:** building `Ontology` checks only for errors and no longer computes warnings it then drops. `validate()` takes `errorsOnly` for the same.
+
+[Full changelog](https://github.com/tag-ontology/tag-ontology/compare/tag-ontology-0.7.2...tag-ontology-0.8.0)
 
 ## 0.7.2 — 2026-12-28
 

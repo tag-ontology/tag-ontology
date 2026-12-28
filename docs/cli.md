@@ -307,7 +307,7 @@ Without `--json`, stdout is exactly the resulting dictionary in the same seriali
 tag-ontology search-tags [words…] [--files <file>] [--limit N] [--offset N] [--depth N] [--json]
 ```
 
-Finds tags by the words of their name, aliases and description. A tag whose name or alias is the query comes first, then one whose name or alias contains it or is contained in it, then the rest by how well the words match. Without words, lists every tag, those written on the most notes first. Tags that notes use but the dictionary doesn't define are included, with an empty `description`.
+Finds tags by the words of their name, aliases and description. A tag whose name or alias is the query comes first; when there is none, those with a similar name or alias, as `usage` compares them. Then one whose name or alias contains it or is contained in it, then the rest by how well the words match. Without words, lists every tag, those written on the most notes first. Tags that notes use but the dictionary doesn't define are included, with an empty `description`.
 
 ```json
 {
@@ -365,7 +365,7 @@ Notes are ordered by how well `--about` and `--body` match ([BM25](https://en.wi
 - `excerpt`: the start of the text, only in place of a missing `description`.
 - `match`: only with `--body`, the line that matched best, cut to 160 characters. Empty when only a name of the note matched.
 - `length`: characters in the text.
-- `next`: up to five searches worth trying, computed by rule. Each finds something, and not the same notes as this one.
+- `next`: up to five searches worth trying, computed by rule. Each finds something, and not the same notes as this one. When the words of `--body` or `--about` name a tag, its notes and a search for its other names come first.
 
 An unknown tag or an expression that can't be read exits 2. A note whose frontmatter can't be read is still searched by its text, and reported in `issues`.
 
