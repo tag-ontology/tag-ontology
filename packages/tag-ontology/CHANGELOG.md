@@ -10,7 +10,7 @@ Adds experimental commands that search notes from the files as they are, with no
 
 ### Added
 
-- **Document search (experimental):** `search-tags` finds tags by name, alias or description, and `search-docs` finds notes by tag expression, words in the title and description, any frontmatter property, path, or words in the text, the best matches first. Both read the files as they are, with no index and no embeddings, and return frontmatter instead of text. `--files` limits them to the notes a caller allows, from a file or from standard input (`-`). The library exports `DocumentSearch`, and `readNotes` from `tag-ontology/vault`.
+- **Document search (experimental):** `search-tags` finds tags by name, alias or description, and `search-docs` finds notes by tag expression, words in the title and description, any frontmatter property, path, or words in the text, the best matches first. Both read the files as they are, with no index and no embeddings, and return frontmatter instead of text. `--files` limits them to the notes a caller allows, from a file or from standard input (`-`). `next` lists other searches worth trying, such as the tag that a word names. The library exports `DocumentSearch`, and `readNotes` from `tag-ontology/vault`.
 
 ### Changed & Performance
 

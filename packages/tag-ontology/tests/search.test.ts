@@ -158,6 +158,14 @@ test('next searches run, find something and differ from the result', () => {
   assert.deepEqual(search().searchDocs({ tags: 'oauth AND redis' }, { next: false }).next, []);
 });
 
+test('words that name a tag lead to its notes and its other names', () => {
+  const { next } = search().searchDocs({ body: 'please sign in now' });
+  assert.deepEqual(next[0], { conditions: { tags: 'authentication' }, total: 2, because: 'authentication is a tag' });
+  const items = [...notes, note('c.md', [], null, 'how to sign in')];
+  assert.deepEqual(search(undefined, items).searchDocs({ body: 'authentication' }).next.slice(0, 2).map(item => item.because), ['authentication is a tag', 'other names of authentication']);
+  assert.ok(!search().searchDocs({ body: 'nothing here' }).next.some(item => item.because.endsWith('is a tag')));
+});
+
 test('tag names that need quoting survive in next searches', () => {
   const dict = { 'security topics': { description: '', broader: [] }, authentication: { description: '', broader: ['security topics'] } };
   const odd = [note('1.md', ['a(b)', '=x'], null, 'q'), note('2.md', ['a(b)', '=x'], null, 'q'), note('3.md', ['authentication'], null, 'q'), note('4.md', ['OR', 'say"it'], null, 'z'), note('5.md', ['OR', 'say"it'], null, 'q')];

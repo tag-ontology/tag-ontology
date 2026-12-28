@@ -243,6 +243,24 @@ export class DocumentSearch {
     return [...tiers.keys()].sort((a, b) => (tiers.get(b) ?? 0) - (tiers.get(a) ?? 0) || (words.get(b) ?? 0) - (words.get(a) ?? 0) || a.length - b.length || byCodeUnit(a, b));
   }
 
+  // At most two tags whose name or alias is a run of the words, the longest runs first.
+  private tagsNamed(text: string): string[] {
+    const words = fold(text).split(/[\s"]+/).filter(Boolean), found: string[] = [], used = new Set<number>();
+    if (!words.length) return found;
+    const known = new Map<string, string>();
+    for (const [alias, tags] of this.byAlias) if (tags[0] !== undefined) known.set(squeeze(alias), tags[0]);
+    for (const [name, tag] of this.names) known.set(squeeze(name), tag);
+    for (let size = Math.min(words.length, 5); size > 0; size--) {
+      for (let from = 0; from + size <= words.length; from++) {
+        const at = Array.from({ length: size }, (_, i) => from + i), tag = known.get(squeeze(words.slice(from, from + size).join('')));
+        if (tag === undefined || at.some(i => used.has(i))) continue;
+        at.forEach(i => used.add(i));
+        if (!found.includes(tag)) found.push(tag);
+      }
+    }
+    return found.slice(0, 2);
+  }
+
   // A dictionary tag, or else the tags with that alias, and a tag of that name that only notes use.
   private resolve(raw: string): string[] {
     // A leading # is how people write a tag, but a name can also hold one.
@@ -384,6 +402,15 @@ export class DocumentSearch {
       if (about !== undefined && conditions.body === undefined) add('the words may be in the text', { ...rest, body: about });
       for (const name of CONDITIONS) {
         if (conditions[name] !== undefined) add(`without ${name}`, Object.fromEntries(Object.entries(conditions).filter(([key]) => key !== name)));
+      }
+    }
+    // Words that name a tag: its notes may say it differently, and the text may use the tag's other names.
+    if (tags === undefined) {
+      const { about, body, ...rest } = conditions;
+      for (const tag of this.tagsNamed(`${body ?? ''} ${about ?? ''}`).filter(isWritable)) {
+        add(`${tag} is a tag`, { ...rest, tags: tagWord(tag) });
+        const others = [tag, ...this.model.entries.get(tag)?.aliases ?? []].filter(name => !name.includes('"'));
+        if (others.length > 1) add(`other names of ${tag}`, { ...rest, body: others.map(name => `"${name}"`).join(' ') });
       }
     }
     if (tags !== undefined && order.length < 3) {
