@@ -285,6 +285,9 @@ test('the commands tell wrong usage and unreadable frontmatter from no result', 
   assert.match(cli(['search-docs', '--tags', 'authentcation'], root).stderr, /Unknown tag authentcation\. Try: authentication/);
   assert.deepEqual((json(['search-tags', 'authentcation'], root).doc.tags as { tag: string }[]).map(item => item.tag), ['authentication']);
   assert.equal(json(['search-tags', 'qzxvw'], root).doc.total, 0);
+  const short = search(undefined, notes, { algorithm: { description: '', broader: [] }, go: { description: '', broader: [] } });
+  assert.deepEqual(short.searchTags('algortihm').tags.map(item => item.tag), ['algorithm', 'go']);
+  assert.equal(search().searchDocs({ about: 'oauth', body: 'qzxvw' }).next[0]?.because, 'oauth is a tag');
   assert.equal(cli(['suggest', 'redis', '--about', 'x'], root).code, 2);
   writeFileSync(join(root, 'broken.md'), '---\ntitle: [\n---\nfindable');
   const broken = json(['search-docs', '--body', 'findable'], root);

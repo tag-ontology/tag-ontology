@@ -230,15 +230,17 @@ export class DocumentSearch {
         this.tagTokens.set(tag, searchTokens([tag.replaceAll(/[_/-]/g, ' '), ...entry?.aliases ?? [], entry?.description ?? ''].join(' ')));
       }
     }
-    // The name or an alias itself, then one that holds the query or is held by it, then the words of the description.
+    // The name or an alias itself, then a similar one, then one that holds the query or is held by it, then the words of the description.
     const words = rank(query, this.tagTokens), tiers = new Map<string, number>();
     for (const tag of tags) {
       const keys = [tag, ...this.model.entries.get(tag)?.aliases ?? []].map(squeeze);
-      const tier = keys.includes(term) ? 2 : keys.some(key => key.length > 1 && (key.includes(term) || term.includes(key))) ? 1 : 0;
+      const tier = keys.includes(term) ? 3 : keys.some(key => key.length > 1 && (key.includes(term) || term.includes(key))) ? 1 : 0;
       if (tier || words.has(tag)) tiers.set(tag, tier);
     }
-    // Nothing has these words: a misspelled name or alias, close enough for `usage` to call it similar.
-    if (!tiers.size) return tags.filter(tag => [tag, ...this.model.entries.get(tag)?.aliases ?? []].some(key => similar(squeeze(key), term))).sort(byCodeUnit);
+    // No tag has this name: it may be misspelled, and a short tag inside it, such as go in algortihm, says less.
+    if (![...tiers.values()].includes(3)) {
+      for (const tag of tags) if ([tag, ...this.model.entries.get(tag)?.aliases ?? []].some(key => similar(squeeze(key), term))) tiers.set(tag, 2);
+    }
     // Among equals, the shorter name: physicists before 19th-century-french-physicists.
     return [...tiers.keys()].sort((a, b) => (tiers.get(b) ?? 0) - (tiers.get(a) ?? 0) || (words.get(b) ?? 0) - (words.get(a) ?? 0) || a.length - b.length || byCodeUnit(a, b));
   }
@@ -397,13 +399,6 @@ export class DocumentSearch {
       if (found.size && (found.size !== now.size || [...found.keys()].some(path => !now.has(path)))) next.push({ conditions: changed, total: found.size, because });
     };
     const { tags } = conditions;
-    if (!order.length) {
-      const { about, ...rest } = conditions;
-      if (about !== undefined && conditions.body === undefined) add('the words may be in the text', { ...rest, body: about });
-      for (const name of CONDITIONS) {
-        if (conditions[name] !== undefined) add(`without ${name}`, Object.fromEntries(Object.entries(conditions).filter(([key]) => key !== name)));
-      }
-    }
     // Words that name a tag: its notes may say it differently, and the text may use the tag's other names.
     if (tags === undefined) {
       const { about, body, ...rest } = conditions;
@@ -411,6 +406,13 @@ export class DocumentSearch {
         add(`${tag} is a tag`, { ...rest, tags: tagWord(tag) });
         const others = [tag, ...this.model.entries.get(tag)?.aliases ?? []].filter(name => !name.includes('"'));
         if (others.length > 1) add(`other names of ${tag}`, { ...rest, body: others.map(name => `"${name}"`).join(' ') });
+      }
+    }
+    if (!order.length) {
+      const { about, ...rest } = conditions;
+      if (about !== undefined && conditions.body === undefined) add('the words may be in the text', { ...rest, body: about });
+      for (const name of CONDITIONS) {
+        if (conditions[name] !== undefined) add(`without ${name}`, Object.fromEntries(Object.entries(conditions).filter(([key]) => key !== name)));
       }
     }
     if (tags !== undefined && order.length < 3) {

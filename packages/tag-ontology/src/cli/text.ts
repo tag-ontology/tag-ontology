@@ -124,6 +124,6 @@ export function documentsText({ total, documents, next }: DocumentResults): stri
     ...documents.flatMap(item => [`${item.path}  ${item.title}`, `  ${item.description ?? item.excerpt ?? ''}`,
       ...item.match ? [`  > ${item.match}`] : [], ...item.tags.length ? [`  tags: ${item.tags.join(', ')}`] : []]),
     total ? `${documents.length} of ${count(total, 'note')}` : 'No matching notes.',
-    ...next.map(item => `Next: ${Object.entries(item.conditions).flatMap(([name, value]) => [value].flat().map(one => `--${name} '${one}'`)).join(' ')}  ${count(item.total, 'note')}, ${item.because}`),
+    ...next.map(item => `Next: ${Object.entries(item.conditions).flatMap(([name, value]) => [value].flat().map(one => `'--${name}=${one.replaceAll("'", `'\\''`)}'`)).join(' ')}  ${count(item.total, 'note')}, ${item.because}`),
   ];
 }

@@ -307,7 +307,7 @@ Without `--json`, stdout is exactly the resulting dictionary in the same seriali
 tag-ontology search-tags [words…] [--files <file>] [--limit N] [--offset N] [--depth N] [--json]
 ```
 
-Finds tags by the words of their name, aliases and description. A tag whose name or alias is the query comes first, then one whose name or alias contains it or is contained in it, then the rest by how well the words match. When nothing matches, tags with a similar name or alias are listed, as `usage` compares them. Without words, lists every tag, those written on the most notes first. Tags that notes use but the dictionary doesn't define are included, with an empty `description`.
+Finds tags by the words of their name, aliases and description. A tag whose name or alias is the query comes first; when there is none, those with a similar name or alias, as `usage` compares them. Then one whose name or alias contains it or is contained in it, then the rest by how well the words match. Without words, lists every tag, those written on the most notes first. Tags that notes use but the dictionary doesn't define are included, with an empty `description`.
 
 ```json
 {
