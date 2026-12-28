@@ -77,7 +77,7 @@
     "cytoscape": "3.34.4",
     "d3-force-3d": "3.0.8",
     "force-graph": "1.52.1",
-    "tag-ontology": "0.7.2",
+    "tag-ontology": "0.8.0",
     "three": "0.186.1",
     "three-spritetext": "1.10.0"
   },

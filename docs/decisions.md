@@ -174,6 +174,7 @@ The `tag-ontology/view` subpath holds the editor-independent view logic shared a
 
 - **Why:** notes change often, and an index or a set of embeddings is one more thing to keep current, wrong until it is updated. People and agents see the same thing, the frontmatter and the tag dictionary, and an agent that searches again with another tag can make up for words that don't match.
 - **Experimental:** whether the dictionary helps an agent more than `grep` alone is being measured. The commands may change or go until then.
+- **Tags are a condition, never applied by themselves:** putting the notes of every tag a question names first lowered the ranking on Wikipedia passages (nDCG@10 48.3 to 30.7) and changed nothing on medical abstracts (26.0 to 26.2, questions with up to 50 answers). A tag has to be chosen.
 - **Rejected:** one tool per kind of search (keyword, tag, vector), which can't join conditions; embeddings for descriptions or text; a stored inverted index.
 - **`about` is the title and description:** adding tags to that text helped on medical abstracts with expert tags (nDCG@10 24.9 to 28.3) and hurt on Wikipedia passages with categories (38.8 to 34.0), so tags stay a condition of their own. The description alone finds little (16.6 and 4.5).
 - **`body` is ranked, over the title and text:** on the same questions, counting which words occur scored 22.7 and 36.0, and BM25 with the title 29.8 and 48.3. Without the title it was 28.9 and 43.4. A quoted phrase stays literal, to find links and code.

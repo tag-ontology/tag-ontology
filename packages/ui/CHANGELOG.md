@@ -4,6 +4,10 @@ Changes to the `@tag-ontology/ui` package, the browser graph views shared by the
 
 ## Unreleased
 
+### Changed & Performance
+
+- **Core update:** Built on `tag-ontology` `0.8.0`.
+
 ## 0.1.6 — 2026-12-28
 
 ### Fixed
