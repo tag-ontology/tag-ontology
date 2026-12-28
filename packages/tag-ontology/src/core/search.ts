@@ -2,6 +2,7 @@
 // Nothing is indexed: the caller passes the notes as they are now, and every answer is computed from them.
 import { globToRegExp } from './glob.ts';
 import type { Ontology } from './ontology.ts';
+import { similar } from './usage.ts';
 
 export interface SearchNote {
   path: string;
@@ -236,6 +237,8 @@ export class DocumentSearch {
       const tier = keys.includes(term) ? 2 : keys.some(key => key.length > 1 && (key.includes(term) || term.includes(key))) ? 1 : 0;
       if (tier || words.has(tag)) tiers.set(tag, tier);
     }
+    // Nothing has these words: a misspelled name or alias, close enough for `usage` to call it similar.
+    if (!tiers.size) return tags.filter(tag => [tag, ...this.model.entries.get(tag)?.aliases ?? []].some(key => similar(squeeze(key), term))).sort(byCodeUnit);
     // Among equals, the shorter name: physicists before 19th-century-french-physicists.
     return [...tiers.keys()].sort((a, b) => (tiers.get(b) ?? 0) - (tiers.get(a) ?? 0) || (words.get(b) ?? 0) - (words.get(a) ?? 0) || a.length - b.length || byCodeUnit(a, b));
   }
@@ -246,8 +249,8 @@ export class DocumentSearch {
     const exact = fold(raw), key = this.names.has(exact) || this.byAlias.has(exact) ? exact : exact.replace(/^#/, ''), name = this.names.get(key), aliased = this.byAlias.get(key) ?? [];
     if (name !== undefined) return this.model.entries.has(name) ? [name] : [...aliased, name];
     if (aliased.length) return aliased;
-    const similar = this.rankTags(raw).slice(0, 5);
-    throw new SearchError(`Unknown tag ${raw}.${similar.length ? ` Try: ${similar.join(', ')}.` : ''}`);
+    const near = this.rankTags(raw).slice(0, 5);
+    throw new SearchError(`Unknown tag ${raw}.${near.length ? ` Try: ${near.join(', ')}.` : ''}`);
   }
 
   // AND, OR, NOT and parentheses; a space means AND. A tag brings its narrower tags; =tag is that tag alone.

@@ -274,6 +274,9 @@ test('the commands tell wrong usage and unreadable frontmatter from no result', 
     assert.deepEqual([run.code, run.stdout], [2, ''], args.join(' '));
   }
   assert.match(cli(['search-docs', '--tags', 'session'], root).stderr, /Unknown tag session\. Try: session-expiry/);
+  assert.match(cli(['search-docs', '--tags', 'authentcation'], root).stderr, /Unknown tag authentcation\. Try: authentication/);
+  assert.deepEqual((json(['search-tags', 'authentcation'], root).doc.tags as { tag: string }[]).map(item => item.tag), ['authentication']);
+  assert.equal(json(['search-tags', 'qzxvw'], root).doc.total, 0);
   assert.equal(cli(['suggest', 'redis', '--about', 'x'], root).code, 2);
   writeFileSync(join(root, 'broken.md'), '---\ntitle: [\n---\nfindable');
   const broken = json(['search-docs', '--body', 'findable'], root);
