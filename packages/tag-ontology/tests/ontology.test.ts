@@ -187,3 +187,13 @@ test('related and tagsOf return symmetric, sorted, defensive copies in O(1) look
   direct.push('mutated');
   assert.deepEqual(graph.notesFor('a', false), ['Shared.md']);
 });
+
+test('NFD Hangul matches NFC in Ontology and validate collision checks', () => {
+  const nfd = '한글'.normalize('NFD');
+  const model = new Ontology({ 한글: { description: '', broader: [] } }, [{ path: 'A.md', tags: [nfd] }]);
+  assert.deepEqual(model.counts('한글'), { direct: 1, rollup: 1 });
+  assert.equal(model.unregistered.size, 0);
+  assert.deepEqual(model.unused, []);
+  assert.deepEqual(model.suggest(nfd), [{ tag: '한글' }]);
+  assert.ok(validate({ 한글: { description: 'a', broader: [] }, [nfd]: { description: 'b', broader: [] } }).some(i => i.code === 'name-collision'));
+});

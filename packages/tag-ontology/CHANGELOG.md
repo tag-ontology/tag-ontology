@@ -2,6 +2,17 @@
 
 Changes to the `tag-ontology` package (library and CLI). The [CLI contract](https://github.com/tag-ontology/tag-ontology/blob/main/docs/cli.md) defines every command, field and exit code.
 
+## 0.9.2 — 2026-12-29
+
+### Fixed
+
+- **Alias-tagged notes in `DocumentSearch`:** `search-docs` and `search-tags` indexed alias-tagged notes under the raw alias string instead of the dictionary tag, so querying a canonical tag or its parent missed them and `search-tags` showed ghost unregistered tags. Alias-tagged notes now match symmetrically under their canonical tag(s) across `--tags`, broader tags, `=tag`, `search-tags`, `about` (`aliases`), and `next` suggestions. `usage` and `Ontology` continue to flag aliases as non-canonical to match Obsidian.
+- **Unicode NFC/NFD tag matching:** `Ontology`, `usage`, `validate`, `show`, `rewriteNoteTag`, and `planOverlayRename` now normalize comparisons to NFC alongside lowercase (via a shared `fold()` helper), matching `DocumentSearch` so macOS NFD Korean and accented tags agree with NFC dictionary entries.
+- **Whitespace-only `--where` property names:** `search-docs --where " =ok"` and `" !=ok"` now throw `SearchError` instead of returning zero matches.
+- **Case-only `planOverlayRename` no-ops:** Overlay entries whose tags already match the target spelling are no longer rewritten or reported as updated.
+
+[Full changelog](https://github.com/tag-ontology/tag-ontology/compare/tag-ontology-0.9.1...tag-ontology-0.9.2)
+
 ## 0.9.1 — 2026-12-29
 
 ### Fixed

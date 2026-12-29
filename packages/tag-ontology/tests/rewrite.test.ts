@@ -178,3 +178,13 @@ test('rewriteNoteTag keeps mixed line endings and leaves tags it cannot edit saf
   const anchored = '---\ntags: [new, &a old]\nother: *a\n---\n';
   assert.deepEqual(rewriteNoteTag(anchored, 'old', 'new'), { text: anchored, changed: false, frontmatterChanges: 0, bodyChanges: 0 });
 });
+
+test('rewriteNoteTag matches NFD Hangul tags against NFC names', () => {
+  const nfd = '한글'.normalize('NFD');
+  const input = `---\ntags: [${nfd}]\n---\nBody #${nfd}\n`;
+  const res = rewriteNoteTag(input, '한글', '국문');
+  assert.equal(res.changed, true);
+  assert.equal(res.frontmatterChanges, 1);
+  assert.equal(res.bodyChanges, 1);
+  assert.equal(res.text, '---\ntags: [국문]\n---\nBody #국문\n');
+});

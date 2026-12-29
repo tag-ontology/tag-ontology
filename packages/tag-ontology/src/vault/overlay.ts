@@ -1,7 +1,7 @@
 // Overlay tag files (TOW's .tow/documents*.json shape): note path -> { tags }. Format: docs/cli.md, Notes.
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
-import { isRecord, isStringList } from '../core/guards.ts';
+import { fold, isRecord, isStringList } from '../core/guards.ts';
 import { issue, type Issue } from '../core/validate.ts';
 import { serialize, type RawDictionary } from '../core/dictionary.ts';
 import { cleanTags } from './frontmatter.ts';
@@ -70,7 +70,7 @@ export const OVERLAY_FILES = ['.tow/documents.json', '.tow/documents.local.json'
 // without case and a leading #. Everything else of an entry stays. Throws before anything is
 // written when a file can't be read or a link leads out of `root`.
 export function planOverlayRename(root: string, from: string, to: string, paths?: readonly string[], files: readonly string[] = OVERLAY_FILES): { paths: string[]; writes: Write[] } {
-  const plain = (tag: string): string => tag.trim().replace(/^#/, '').toLowerCase();
+  const plain = (tag: string): string => fold(tag.trim().replace(/^#/, ''));
   const old = plain(from), next = plain(to), wanted = paths && new Set(paths), changed = new Set<string>(), writes: Write[] = [];
   for (const name of files) {
     const file = resolve(root, name);
@@ -85,12 +85,14 @@ export function planOverlayRename(root: string, from: string, to: string, paths?
       if (wanted && !wanted.has(path) || !entry.tags.some(tag => plain(tag) === old)) continue;
       // An entry that has the new tag already, in any case, keeps its own.
       let present = old !== next && entry.tags.some(tag => plain(tag) === next);
-      entry.tags = entry.tags.flatMap(tag => {
+      const updated = entry.tags.flatMap(tag => {
         if (plain(tag) !== old) return [tag];
         if (present) return [];
         present = true;
         return [to];
       });
+      if (updated.length === entry.tags.length && updated.every((tag, i) => tag === entry.tags[i])) continue;
+      entry.tags = updated;
       any = true;
       changed.add(path);
     }

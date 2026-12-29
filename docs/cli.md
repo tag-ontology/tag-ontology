@@ -71,7 +71,7 @@ What the CLI reads from a note follows Obsidian 1.14.5's metadata cache, which i
 
 Obsidian parses full Markdown with an old version of remark. The CLI reads the blocks and then the inline text of each, which is the part of the structure tags and headings depend on. It was compared with the metadata cache that Obsidian 1.14.5's own worker builds: it agrees on every note of the two vaults tried (681 notes) and on the examples above. Random notes built from unclosed and nested constructs still differ about 2% of the time, for example when Obsidian pairs emphasis across lines.
 
-A note tag **matches** a dictionary tag when the names are equal ignoring case, because Obsidian treats `#Python` and `#python` as one tag. Aliases never make a match: Obsidian doesn't know about them, so a note tagged with an alias isn't found under the tag.
+A note tag **matches** a dictionary tag when the names are equal ignoring case and Unicode form (NFC/NFD), because Obsidian treats `#Python` and `#python` as one tag. Aliases never make a match in `usage`, `Ontology` or Obsidian, so a note tagged with an alias is flagged there as non-canonical. (In `search-docs` and `search-tags`, alias-tagged notes also match their canonical tag.)
 
 ## Exit codes
 
@@ -337,7 +337,7 @@ Finds notes and returns their frontmatter, not their text: open the note to read
 
 | Condition | A note meets it when |
 | --- | --- |
-| `--tags` | its tags satisfy the expression: `AND`, `OR`, `NOT` and parentheses, where a space means `AND`. A tag is found by name or alias, ignoring case, and brings its narrower tags; `=tag` is that tag alone. Quote a name with spaces, parentheses or a leading `=`: `'"session timeout" OR oauth'` |
+| `--tags` | its tags satisfy the expression: `AND`, `OR`, `NOT` and parentheses, where a space means `AND`. A tag is found by name or alias (ignoring case and Unicode NFC/NFD form), matches notes tagged with its name or any of its aliases, and brings its narrower tags; `=tag` matches that tag and its aliases without narrower tags. Quote a name with spaces, parentheses or a leading `=`: `'"session timeout" OR oauth'` |
 | `--about` | its title, another of its names or its description shares a word. Its names are the title, the file name and the `aliases` property |
 | `--title` | its names together have every word. Without a `title` property, the title is the only first-level heading, or else the file name |
 | `--where` | the property has the value, ignoring case, or one below it: `category=dev` finds `dev` and `dev/git`. A list needs one item that does. `name!=value` is the opposite, and also holds for a note without the property. Repeatable |
