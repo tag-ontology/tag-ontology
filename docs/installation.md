@@ -19,7 +19,7 @@ npx tag-ontology check --root /path/to/vault --json
 To pin an exact version in CI or agent scripts:
 
 ```sh
-npx --yes tag-ontology@0.8.0 check --root /path/to/vault --json
+npx --yes tag-ontology@0.9.0 check --root /path/to/vault --json
 ```
 
 ## 2. Install as a Project Dependency
