@@ -81,10 +81,27 @@ test('overlayIssues rejects escaping symlink segments and planOverlayRename reje
   mkdirSync(join(root, '.tow'));
   const target = join(outside, 'secret.md');
   writeFileSync(target, 'secret');
+  const real = join(root, 'docs/real.md');
+  writeFileSync(real, 'ok');
   symlinkSync(target, join(root, 'docs/escape.md'));
   symlinkSync(outside, join(root, 'docs/ext'));
-  const overlay = new Map<string, string[]>([['docs/escape.md', ['rag']], ['docs/ext/secret.md', ['rag']]]);
-  assert.deepEqual(overlayIssues(root, overlay, new Set()).map(i => i.path), ['docs/escape.md', 'docs/ext/secret.md']);
+  symlinkSync(join(root, 'docs/missing.md'), join(root, 'docs/dangling-in.md'));
+  symlinkSync(join(outside, 'missing.md'), join(root, 'docs/dangling-out.md'));
+  symlinkSync(join(root, 'docs/loop-b.md'), join(root, 'docs/loop-a.md'));
+  symlinkSync(join(root, 'docs/loop-a.md'), join(root, 'docs/loop-b.md'));
+  symlinkSync(real, join(root, 'docs/invault-link.md'));
+  const overlay = new Map<string, string[]>([
+    ['docs/escape.md', ['rag']],
+    ['docs/ext/secret.md', ['rag']],
+    ['docs/dangling-in.md', ['rag']],
+    ['docs/dangling-out.md', ['rag']],
+    ['docs/loop-a.md', ['rag']],
+    ['docs/invault-link.md', ['rag']],
+  ]);
+  assert.deepEqual(
+    overlayIssues(root, overlay, new Set()).map(i => i.path),
+    ['docs/escape.md', 'docs/ext/secret.md', 'docs/dangling-in.md', 'docs/dangling-out.md', 'docs/loop-a.md'],
+  );
 
   const backing = join(root, 'backing.json');
   writeFileSync(backing, JSON.stringify({ 'real.md': { tags: ['rag'] } }));

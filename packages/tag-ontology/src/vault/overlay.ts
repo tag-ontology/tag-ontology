@@ -1,5 +1,5 @@
 // Overlay tag files (TOW's .tow/documents*.json shape): note path -> { tags }. Format: docs/cli.md, Notes.
-import { lstatSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { fold, isRecord, isStringList } from '../core/guards.ts';
 import { issue, type Issue } from '../core/validate.ts';
@@ -60,7 +60,7 @@ export function overlayIssues(root: string, overlay: Map<string, string[]>, scan
       const child = resolve(parent, matched);
       const stat = lstatSync(child, { throwIfNoEntry: false });
       // In-vault symlinks stay silently ignored per docs/cli.md; never follow symlinks escaping the root, dangling, or looping.
-      if (!stat || (stat.isSymbolicLink() && !isInside(root, child))) { exists = false; break; }
+      if (!stat || (stat.isSymbolicLink() && (!isInside(root, child) || !existsSync(child)))) { exists = false; break; }
       parent = child;
     }
     if (!exists) issues.push(issue('overlay-missing-note', `Overlay tags refer to missing file ${path}.`, { path }));
