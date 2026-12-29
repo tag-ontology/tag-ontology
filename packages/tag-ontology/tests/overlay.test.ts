@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { OverlayError, overlayIssues, readOverlay } from '../src/vault/index.ts';
+import { OverlayError, overlayIssues, planOverlayRename, readOverlay } from '../src/vault/index.ts';
 
 function tempRoot(t: { after: (fn: () => void) => void }): string {
   const root = mkdtempSync(join(tmpdir(), 'tag-ontology-overlay-'));
@@ -48,4 +48,28 @@ test('overlayIssues warns only for keys whose exact-case file is missing', t => 
   writeFileSync(join(root, 'docs/A.md'), '');
   const overlay = new Map<string, string[]>([['docs/A.md', []], ['docs/a.md', []], ['docs/Gone.md', []]]);
   assert.deepEqual(overlayIssues(root, overlay, new Set()).map(i => i.path), ['docs/a.md', 'docs/Gone.md']);
+});
+
+test('planOverlayRename skips unchanged entries on case-only renames and folds NFD Hangul', t => {
+  const root = tempRoot(t);
+  mkdirSync(join(root, '.tow'));
+  writeFileSync(join(root, '.tow/documents.json'), JSON.stringify({
+    'docs/same.md': { tags: ['rag'] },
+  }));
+  const noop = planOverlayRename(root, 'RAG', 'rag');
+  assert.deepEqual(noop.paths, []);
+  assert.equal(noop.writes.length, 0);
+
+  writeFileSync(join(root, '.tow/documents.json'), JSON.stringify({
+    'docs/same.md': { tags: ['rag'] },
+    'docs/upper.md': { tags: ['RAG'] },
+    'docs/both.md': { tags: ['RAG', 'rag'] },
+    'docs/nfd.md': { tags: ['한글'.normalize('NFD')] },
+  }));
+  const caseRes = planOverlayRename(root, 'RAG', 'rag');
+  assert.deepEqual(caseRes.paths.sort(), ['docs/both.md', 'docs/upper.md']);
+  assert.equal(caseRes.writes.length, 1);
+
+  const nfdRes = planOverlayRename(root, '한글', '국문');
+  assert.deepEqual(nfdRes.paths, ['docs/nfd.md']);
 });

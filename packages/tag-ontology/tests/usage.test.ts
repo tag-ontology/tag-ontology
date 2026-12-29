@@ -88,3 +88,19 @@ test('similar names are compared by character, not by UTF-16 unit', () => {
   const result = usage({ 'abcdef吉': { description: 'X', broader: [] } }, [{ path: 'a.md', tags: ['abcdef𠮷'] }]);
   assert.deepEqual(result.unregistered.map(item => item.similar), [['abcdef吉']]);
 });
+
+test('NFD Hangul note tags match NFC dictionary tags in usage', () => {
+  const nfd = '한글'.normalize('NFD');
+  const result = usage({ 한글: { description: 'Korean', broader: [] }, 상위: { description: 'Parent', broader: [] } }, [
+    { path: '한글.md'.normalize('NFD'), tags: [nfd] },
+  ]);
+  assert.deepEqual(result.unregistered, []);
+  assert.deepEqual(result.unused, ['상위']);
+  assert.deepEqual(result.nonCanonical, [{ path: '한글.md'.normalize('NFD'), tag: nfd, canonical: '한글' }]);
+  // Title concept still matches when file name is NFD and tag is NFC.
+  const redundant = usage(
+    { 상위: { description: 'Parent', broader: [] }, 하위: { description: 'Child', broader: ['상위'] } },
+    [{ path: '상위.md'.normalize('NFD'), tags: ['상위', '하위'] }],
+  );
+  assert.deepEqual(redundant.redundant, []);
+});

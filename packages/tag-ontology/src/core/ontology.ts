@@ -1,3 +1,4 @@
+import { fold } from './guards.ts';
 import { assertDictionary } from './validate.ts';
 
 export interface Entry {
@@ -62,12 +63,12 @@ export class Ontology {
     this.order = queue;
     this.placed = new Set(this.roots.flatMap(root => [root, ...this.descendants(root)]));
     const paths = new Map<string, Set<string>>();
-    // The core graph merges tag case variants, so index note tags against dictionary keys the same way.
-    const byLower = new Map([...this.entries.keys()].map(key => [key.toLowerCase(), key]));
+    // The core graph merges tag case and Unicode form variants, so index note tags against dictionary keys the same way.
+    const byLower = new Map([...this.entries.keys()].map(key => [fold(key), key]));
     for (const note of notes) {
       if (!isIncludedNote(note.path)) continue;
       for (const raw of note.tags) {
-        const tag = byLower.get(raw.toLowerCase()) ?? raw;
+        const tag = byLower.get(fold(raw)) ?? raw;
         if (!paths.has(tag)) paths.set(tag, new Set());
         paths.get(tag)!.add(note.path);
       }
@@ -105,15 +106,15 @@ export class Ontology {
 
   // Type-ahead ranking: key prefix, key substring, alias prefix, alias substring; one row per tag.
   suggest(query: string, limit = 10): Suggestion[] {
-    const q = query.trim().toLowerCase();
+    const q = fold(query.trim());
     if (!q) return [];
     const ranked: { rank: number; suggestion: Suggestion }[] = [];
     for (const [tag, entry] of this.entries) {
-      const key = tag.toLowerCase();
+      const key = fold(tag);
       if (key.startsWith(q)) { ranked.push({ rank: 0, suggestion: { tag } }); continue; }
       if (key.includes(q)) { ranked.push({ rank: 1, suggestion: { tag } }); continue; }
-      const prefix = entry.aliases.find(a => a.toLowerCase().startsWith(q));
-      const alias = prefix ?? entry.aliases.find(a => a.toLowerCase().includes(q));
+      const prefix = entry.aliases.find(a => fold(a).startsWith(q));
+      const alias = prefix ?? entry.aliases.find(a => fold(a).includes(q));
       if (alias) ranked.push({ rank: prefix ? 2 : 3, suggestion: { tag, alias } });
     }
     return ranked.sort((a, b) => a.rank - b.rank || a.suggestion.tag.localeCompare(b.suggestion.tag))

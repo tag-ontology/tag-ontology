@@ -1,4 +1,5 @@
 // How the tags on notes compare with the dictionary: what `tag-ontology usage` reports (docs/cli.md, usage).
+import { fold } from './guards.ts';
 import { isIncludedNote, Ontology, type Note } from './ontology.ts';
 
 export interface Unregistered { tag: string; notes: string[]; similar: string[] }
@@ -30,6 +31,8 @@ function commonLength(a: readonly string[], b: readonly string[]): number {
 }
 
 export function similar(a: string, b: string): boolean {
+  a = a.normalize('NFC');
+  b = b.normalize('NFC');
   if (a.replaceAll('-', '') === b.replaceAll('-', '')) return true;
   // By character (code point), as Python counts: a letter outside the BMP is two UTF-16 units of a string.
   const x = Array.from(a), y = Array.from(b), total = x.length + y.length;
@@ -38,7 +41,7 @@ export function similar(a: string, b: string): boolean {
 }
 
 // Letters and digits only, ignoring case, so "Deep Learning" and deep-learning name the same concept.
-const concept = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+const concept = (text: string) => fold(text).replace(/[^\p{L}\p{N}]/gu, '');
 
 // What a note is about by its file name: the whole name, its parts split at " - ", "(", ")" or ":", and its words.
 function titleConcepts(path: string): Set<string> {
@@ -52,9 +55,9 @@ export function usage(dictionary: unknown, notes: Note[], inScope: (path: string
   const model = new Ontology(dictionary, []);
   // Tag names are taken before aliases, as in validate(), so a name that is both resolves to the tag.
   const byName = new Map<string, string>(), byAlias = new Map<string, string>();
-  for (const tag of model.entries.keys()) if (!byName.has(tag.toLowerCase())) byName.set(tag.toLowerCase(), tag);
+  for (const tag of model.entries.keys()) if (!byName.has(fold(tag))) byName.set(fold(tag), tag);
   for (const [tag, entry] of model.entries) {
-    for (const alias of entry.aliases) if (!byAlias.has(alias.toLowerCase())) byAlias.set(alias.toLowerCase(), tag);
+    for (const alias of entry.aliases) if (!byAlias.has(fold(alias))) byAlias.set(fold(alias), tag);
   }
 
   const included = notes.filter(note => isIncludedNote(note.path));
@@ -65,7 +68,7 @@ export function usage(dictionary: unknown, notes: Note[], inScope: (path: string
     // Dictionary tags on the note, by their dictionary name. An alias is not one: Obsidian doesn't find the note under the tag.
     const tagged = new Set<string>();
     for (const tag of new Set(note.tags)) {
-      const name = byName.get(tag.toLowerCase()), canonical = name ?? byAlias.get(tag.toLowerCase());
+      const name = byName.get(fold(tag)), canonical = name ?? byAlias.get(fold(tag));
       if (name !== undefined) tagged.add(name);
       if (canonical === undefined) unregistered.set(tag, (unregistered.get(tag) ?? new Set()).add(note.path));
       else if (canonical !== tag) nonCanonical.push({ path: note.path, tag, canonical });
@@ -80,18 +83,18 @@ export function usage(dictionary: unknown, notes: Note[], inScope: (path: string
     }
   }
 
-  const used = new Set(included.flatMap(note => note.tags.map(tag => tag.toLowerCase())));
+  const used = new Set(included.flatMap(note => note.tags.map(fold)));
   const pool = [...model.entries.keys(), ...unregistered.keys()];
   return {
     scanned: scoped.length,
     unregistered: [...unregistered].sort(([a], [b]) => compare(a, b)).map(([tag, paths]) => ({
       tag,
       notes: [...paths].sort(),
-      similar: pool.filter(other => other !== tag && similar(other.toLowerCase(), tag.toLowerCase())).sort(),
+      similar: pool.filter(other => other !== tag && similar(fold(other), fold(tag))).sort(),
     })),
     nonCanonical: nonCanonical.sort(byPathAndTag),
     // A tag with narrower tags groups them and is fine without notes of its own.
-    unused: [...model.entries.keys()].filter(tag => !used.has(tag.toLowerCase()) && !model.children.get(tag)?.length),
+    unused: [...model.entries.keys()].filter(tag => !used.has(fold(tag)) && !model.children.get(tag)?.length),
     redundant: redundant.sort(byPathAndTag),
   };
 }

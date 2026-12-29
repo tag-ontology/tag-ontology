@@ -1,6 +1,6 @@
 // Every rule a tag dictionary is checked against, in one place: the Ontology, the plugin and the CLI all go through here.
 import { tagNameError, type RawDictionary } from './dictionary.ts';
-import { isRecord, isStringList } from './guards.ts';
+import { fold, isRecord, isStringList } from './guards.ts';
 
 export type Severity = 'error' | 'warning';
 
@@ -145,7 +145,7 @@ export function validate(raw: unknown, options: ValidateOptions = {}): Issue[] {
   // Tag names are taken first, then aliases, each in tag order; a later name equal to an earlier one ignoring case collides with it.
   const holders = new Map<string, string>();
   const claim = (name: string, at: { tag: string; field?: 'aliases' }) => {
-    const key = name.toLowerCase(), first = holders.get(key);
+    const key = fold(name), first = holders.get(key);
     if (first === undefined) holders.set(key, at.tag);
     else report('name-collision', `"${name}" on ${at.tag} is already a name of ${first}, ignoring case.`, { ...at, target: first });
   };
