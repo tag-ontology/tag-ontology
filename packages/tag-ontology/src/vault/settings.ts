@@ -77,20 +77,41 @@ function requireReadable(folder: string): void {
   if (kindOf(join(folder, 'tow')) === 'vault') return;
   for (const [name, files] of Object.entries(VAULT_FILES)) {
     const file = join(folder, name, 'config.json');
+    const hasVaultFile = () => files.some(item => isFile(join(folder, name, item)));
     let text = '';
+    let utf8 = true;
+    let raw: unknown;
+    let parseError: unknown;
     try {
-      text = readFileSync(file, 'utf8');
-      JSON.parse(text);
+      const bytes = readFileSync(file);
+      try {
+        text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+      } catch {
+        utf8 = false;
+        text = bytes.toString('utf8');
+      }
+      raw = JSON.parse(text);
     } catch (error) {
-      const code = error instanceof Error && 'code' in error ? error.code : '';
-      // No such file. A link that leads nowhere is one, since its disk can be unplugged.
-      if (code === 'ENOTDIR' || code === 'EISDIR' || code === 'ENOENT' && !lstatSync(file, { throwIfNoEntry: false })) continue;
-      // What a closed folder holds can't be known.
-      const closed = (code === 'EACCES' || code === 'EPERM') && !existsSync(file);
-      if (!closed && !/"kind"\s*:\s*"vault"/.test(text) && !files.some(item => existsSync(join(folder, name, item)))) continue;
-      const why = text.startsWith('\ufeff') ? 'it starts with a byte order mark (BOM); save it as UTF-8 without one' : `${messageOf(error)}; correct it first`;
-      throw new SettingsError(`${file} is there but can't be read as the settings of a vault: ${why}`, { cause: error });
+      parseError = error;
     }
+    if (parseError === undefined) {
+      const kind = isRecord(raw) ? raw.kind : undefined;
+      if (kind === 'vault' || (name === '.tow' && (kind === 'project' || kind === 'user'))) continue;
+      if (!hasVaultFile()) continue;
+      const problem = isRecord(raw) ? 'kind: must be "vault"' : 'must be a JSON object';
+      throw new SettingsError(`${file} is there but can't be read as the settings of a vault: ${problem}; correct it first`);
+    }
+    const code = parseError instanceof Error && 'code' in parseError ? parseError.code : '';
+    // No such file. A link that leads nowhere is one, since its disk can be unplugged.
+    if (code === 'ENOTDIR' || code === 'EISDIR' || code === 'ENOENT' && !lstatSync(file, { throwIfNoEntry: false })) continue;
+    // What a closed folder holds can't be known.
+    const closed = (code === 'EACCES' || code === 'EPERM') && !existsSync(file);
+    const plain = text.replaceAll('\0', '');
+    if (!closed && !/"kind"\s*:\s*"vault"/.test(plain) && !hasVaultFile()) continue;
+    const why = text.startsWith('\ufeff') ? 'it starts with a byte order mark (BOM); save it as UTF-8 without one'
+      : !utf8 || text.includes('\0') ? 'it is not UTF-8 text; save it as UTF-8 first'
+      : `${messageOf(parseError)}; correct it first`;
+    throw new SettingsError(`${file} is there but can't be read as the settings of a vault: ${why}`, { cause: parseError });
   }
 }
 
