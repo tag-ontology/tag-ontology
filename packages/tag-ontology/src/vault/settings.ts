@@ -1,6 +1,6 @@
 // The settings that TOW keeps in a vault (tow/, or .tow/ and the root in older ones) and in a project (.tow/), and where the
 // user's vault is. The command line of this package uses none of it: which folders hold notes is up to its caller.
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, statSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { isRecord, isStringList } from '../core/guards.ts';
 import { isInside, isSamePlace, plainPath, realPlace, VaultError } from './place.ts';
@@ -65,8 +65,10 @@ export function vaultLayout(folder: string): VaultLayout {
 }
 
 // Throws when `folder` has settings of a vault that can't be read. Going on to another vault, or with the default folders,
-// would write to the wrong place and search notes that the user left out.
+// would write to the wrong place and search notes that the user left out. A vault in tow/ no longer uses .tow/, and in a
+// project a folder tow/ is something else.
 function requireReadable(folder: string): void {
+  if (kindOf(join(folder, 'tow')) === 'vault' || isProject(folder)) return;
   for (const name of ['tow/config.json', '.tow/config.json']) {
     const file = join(folder, name);
     let text = '';
@@ -74,7 +76,8 @@ function requireReadable(folder: string): void {
       text = readFileSync(file, 'utf8');
       JSON.parse(text);
     } catch (error) {
-      if (!existsSync(file) || name === '.tow/config.json' && !/"kind"\s*:\s*"vault"/.test(text)) continue;
+      // A link that leads nowhere counts: its disk can be unplugged.
+      if (lstatSync(file, { throwIfNoEntry: false })?.isDirectory() !== false || name === '.tow/config.json' && !/"kind"\s*:\s*"vault"/.test(text)) continue;
       throw new SettingsError(`${file} is there but can't be read as the settings of a vault: ${messageOf(error)}; correct it first`, { cause: error });
     }
   }

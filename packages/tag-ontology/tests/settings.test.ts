@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { findVault, inDocs, isProject, parseVaultSettings, planOverlayRename, readProjectSettings, readVaultSettings, realPlace, scan, SettingsError, VAULT_DEFAULTS, vaultLayout, writeAll } from '../src/vault/index.ts';
@@ -70,6 +70,16 @@ test('settings that can not be read never lead to another vault', t => {
     // Nor when it is the vault that the user named or connected.
     assert.throws(() => findVault({ cwd: at, home, env: {}, root: cut }), /can't be read/);
     assert.throws(() => findVault({ cwd: at, home, env: { TOW_VAULT: cut } }), /can't be read/);
+  }
+  // Broken settings that nothing uses stop nobody: those of an older version beside the new ones, and tow/ in a project.
+  const moved = broken('moved', { 'tow/config.json': { kind: 'vault' }, '.tow/config.json': '{"kind": "vault",' });
+  assert.equal(find(moved)?.root, moved);
+  assert.equal(find(broken('tool', { '.tow/config.json': { kind: 'project' }, 'tow/config.json': '{' }))?.root, other);
+  assert.equal(find(broken('directory', { 'tow/config.json/x': '' }))?.root, other);
+  if (process.platform !== 'win32') {
+    const unplugged = broken('unplugged', { 'tow/tags.md': '' });
+    symlinkSync(join(at, 'gone.json'), join(unplugged, 'tow/config.json'));
+    assert.throws(() => find(unplugged), /can't be read/);
   }
   // A project in another encoding is still one. One with broken settings is not a vault, and has the connected one.
   const project = broken('project', { '.tow/config.json': '' });
