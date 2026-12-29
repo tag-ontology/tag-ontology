@@ -102,4 +102,6 @@ test('permissions stay, also those the system would not give a new file', { skip
   fs.chmodSync(file, 0o664);
   replaceFile(file, 'y');
   assert.equal(statSync(file).mode & 0o777, 0o664);
+  broken({ chmodSync: () => { throw new Error('EPERM'); } }, () => { replaceFile(file, 'z'); });
+  assert.equal(readFileSync(file, 'utf8'), 'z');
 });

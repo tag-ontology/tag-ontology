@@ -36,7 +36,8 @@ export function replaceFile(file: string, content: string | Uint8Array): void {
   const temporary = join(dirname(file), `.${basename(file)}.${process.pid}-${counter++}.tmp`), mode = statSync(file, { throwIfNoEntry: false })?.mode;
   try {
     writeFileSync(temporary, content, { flag: 'wx', ...mode === undefined ? {} : { mode } });
-    if (mode !== undefined) chmodSync(temporary, mode);
+    // Some USB and network disks refuse this, and have no permissions to keep.
+    if (mode !== undefined) try { chmodSync(temporary, mode); } catch { /* The file is what counts. */ }
     renameSync(temporary, file);
   } catch (error) {
     rmSync(temporary, { force: true });

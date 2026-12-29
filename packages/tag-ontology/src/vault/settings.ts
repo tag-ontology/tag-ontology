@@ -3,7 +3,7 @@
 import { existsSync, statSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { isRecord, isStringList } from '../core/guards.ts';
-import { isInside, isSamePlace, realPlace, VaultError } from './place.ts';
+import { isInside, isSamePlace, plainPath, realPlace, VaultError } from './place.ts';
 import { readText } from './write.ts';
 
 // Settings that are missing where they are needed, can't be read or are wrong.
@@ -71,7 +71,8 @@ export function readVaultSettings(root: string, layout = vaultLayout(root)): Vau
   const defaults = layout === 'tow' ? VAULT_DEFAULTS : layout === 'dot' ? defaultsIn('.tow') : ROOT_DEFAULTS, file = settingsFile(layout);
   if (file === null || layout === 'legacy' && !existsSync(join(root, file))) return { ...defaults };
   try {
-    return parseVaultSettings(JSON.parse(readText(join(root, file))), defaults);
+    // Folders and files are named as `scan` names them.
+    return Object.fromEntries(Object.entries(parseVaultSettings(JSON.parse(readText(join(root, file))), defaults)).map(([key, value]) => [key, plainPath(root, value)])) as VaultSettings;
   } catch (error) {
     throw new SettingsError(`${file}: ${messageOf(error)}`, { cause: error });
   }
@@ -156,7 +157,7 @@ export function readProjectSettings(root: string): ProjectSettings | null {
   if (raw.kind !== 'project') throw new SettingsError(`${file}: expected kind "project"`);
   const { docs = [], exclude = [] } = raw;
   if (!isStringList(docs) || !isStringList(exclude)) throw new SettingsError('project config docs and exclude must be lists of strings');
-  return { docs: [...docs], exclude: [...exclude] };
+  return { docs: docs.map(doc => plainPath(root, doc)), exclude: [...exclude] };
 }
 
 export const inDocs = (path: string, docs: readonly string[]): boolean =>

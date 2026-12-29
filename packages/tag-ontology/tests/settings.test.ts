@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
-import { findVault, inDocs, isProject, parseVaultSettings, planOverlayRename, readProjectSettings, readVaultSettings, realPlace, SettingsError, VAULT_DEFAULTS, vaultLayout, writeAll } from '../src/vault/index.ts';
+import { findVault, inDocs, isProject, parseVaultSettings, planOverlayRename, readProjectSettings, readVaultSettings, realPlace, scan, SettingsError, VAULT_DEFAULTS, vaultLayout, writeAll } from '../src/vault/index.ts';
 import { DISKS, folder } from './disks.ts';
 
 function write(root: string, files: Record<string, unknown>): string {
@@ -81,4 +81,13 @@ for (const disk of DISKS) test(`a tag is renamed in .tow/ (${disk})`, t => {
   assert.equal(readFileSync(join(at, '.tow/documents.local.json'), 'utf8'), '{\r\n"문서/한글.md": {"tags": ["new"]}\r\n}\r\n');
   write(at, { '.tow/documents.local.json': '{,' });
   assert.throws(() => planOverlayRename(at, 'new', 'x'), /not valid JSON/);
+});
+
+for (const disk of DISKS) test(`settings name folders as the scan does (${disk})`, t => {
+  const at = folder(t, disk), loose = '문서'.normalize('NFD');
+  write(at, { [`${loose}/a.md`]: 'x', 'tow/config.json': { kind: 'vault', projects: loose, tagDictionary: `${loose}/새로운.json` }, '.tow/config.json': { kind: 'project', docs: [`${loose}/`] } });
+  const [note] = scan(at).notes.map(({ path }) => path), settings = readVaultSettings(at);
+  assert.equal(`${settings.projects}/a.md`, note);
+  assert.equal(settings.tagDictionary, `${settings.projects}/새로운.json`);
+  assert.ok(inDocs(note!, readProjectSettings(at)!.docs));
 });

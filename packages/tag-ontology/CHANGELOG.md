@@ -4,7 +4,7 @@ Changes to the `tag-ontology` package (library and CLI). The [CLI contract](http
 
 ## Unreleased
 
-Moves the file code that TOW and the VS Code extension shared into `tag-ontology/vault`, and works on USB disks and network drives. The CLI's commands, output and exit codes are unchanged.
+Moves the file code that TOW and the VS Code extension shared into `tag-ontology/vault`, and works on USB disks and network drives. The CLI's commands and exit codes are unchanged.
 
 ### Added
 
@@ -14,7 +14,7 @@ Moves the file code that TOW and the VS Code extension shared into `tag-ontology
 
 ### Fixed
 
-- **Korean and accented file names on USB disks:** macOS lists them there in another form, so tags in `.tow/` and paths given by name didn't match the notes. `scan`, `readNotes` and `readOverlay` now use one form wherever it names the same file.
+- **Korean and accented file names on USB disks:** macOS lists them there in another form, so tags in `.tow/` and paths given by name didn't match the notes. `scan`, `readNotes` and `readOverlay` now use one form wherever it names the same file, and `--exclude` leaves out a folder by either form.
 - **Read-only and private dictionaries:** `writeDictionary` keeps the permissions of the file it replaces.
 
 ## 0.8.0 — 2026-12-28
