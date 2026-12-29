@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, relative } from 'node:path';
+import { join } from 'node:path';
 import test from 'node:test';
 import { serialize } from '../src/core/dictionary.ts';
 import { findDictionary, readDictionary, writeDictionary } from '../src/vault/dictionary-file.ts';
@@ -37,7 +37,7 @@ test('findDictionary returns the .tow dictionary when it is the only dictionary'
 
 test('findDictionary returns the shared tow path when no dictionary exists', t => {
   const root = temp(t);
-  assert.equal(relative(root, findDictionary(root)), 'tow/tag-dictionary.json');
+  assert.equal(findDictionary(root), join(root, 'tow/tag-dictionary.json'));
 });
 
 test('reading gives the parsed dictionary and the SHA-256 of its bytes', t => {

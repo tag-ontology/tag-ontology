@@ -7,7 +7,7 @@
 | Import | 실행 환경 | 주요 내보내기 및 역할 |
 | --- | --- | --- |
 | `tag-ontology` | 순수 JS (Node, 브라우저, Workers) | `Ontology`, 사전 정규화 및 조회, `validate`, `usage`, `planChanges`, 사전 경로 탐색(`locations`), kebab-case 검사. 파일시스템 및 DOM 의존성이 없습니다. |
-| `tag-ontology/vault` | Node.js `>=22.18` | `readDictionary`, `scan`, 프론트매터/본문 태그 추출, 링크 해석, `.tow/` 오버레이 읽기, 안전한 태그 재작성 헬퍼. |
+| `tag-ontology/vault` | Node.js `>=22.18` | `readDictionary`, `scan`, 프론트매터/본문 태그 추출, 링크 해석, `.tow/` 오버레이 읽기와 이름 변경, 안전한 태그 재작성 헬퍼, 볼트와 프로젝트 설정(`findVault`, `readVaultSettings`), 경로가 가리키는 곳 확인(`isInside`, `isSamePlace`), 여러 파일을 모두 쓰거나 하나도 안 쓰기(`writeAll`). |
 | `tag-ontology/view` | 순수 JS (에디터 / 브라우저 호스트) | 계층 깊이 계산, 깊이별 색상 팔레트, 2D/3D/마인드맵/탐색기 뷰 모델 빌더, 포커스 모드 강조, 노드 크기 계산, 검색 필터, 사전 검사 섹션, 11개 언어 다국어 지원(`en`, `ko`, `ja`, `zh-CN`, `zh-TW`, `es`, `fr`, `de`, `pt-BR`, `ru`, `it`). |
 | `tag-ontology` (CLI bin) | Node.js `>=22.18` | 명령어: `check`, `scan`, `usage`, `show`, `suggest`, `subset`, `plan`, `apply`. |
 

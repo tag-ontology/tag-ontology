@@ -26,3 +26,19 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npm run check:package
+
+  # Other systems, and the disks people keep notes on: USB and network.
+  disks:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm test --workspace=tag-ontology
+      - run: npm run test:disks
