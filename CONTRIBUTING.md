@@ -32,7 +32,7 @@ cd ../obsidian-tag-ontology && npm link ../tag-ontology/packages/tag-ontology ..
 
 ## Checks
 
-Run these before opening a pull request. CI runs them on Node 22.18.0 and 24.
+Run these before opening a pull request, on the system you have:
 
 ```sh
 npm run lint            # 0 errors
@@ -42,12 +42,35 @@ npm run build
 npm run check:package   # inspect and install the actual npm tarballs
 ```
 
+When the change reads or writes files, or handles paths, also run the file tests on other kinds of disks:
+
+```sh
+npm run test:disks
+```
+
+It makes the disks for the run and removes them afterwards:
+
+| System | Disks | Needs |
+| --- | --- | --- |
+| macOS | exFAT, FAT32, case-sensitive APFS | nothing more |
+| Windows | exFAT, a network share | an administrator terminal, and the drive letters `X:` and `Y:` free |
+| Linux | exFAT | `mkfs.exfat` (`exfatprogs`) and `sudo` |
+
+You don't need all three systems. CI runs every check on Linux with Node 22.18.0 and 24, and the tests of `tag-ontology` with `test:disks` on Windows, Linux and macOS.
+
 ## Pull requests
 
 1. Branch from `dev` and target `dev`. `main` holds released versions.
 2. Keep each pull request to one change.
 3. Write commit messages and pull request titles in [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/).
-4. A change to a command, a JSON field or an exit code updates [`docs/cli.md`](docs/cli.md), the versioned CLI contract, in the same pull request. Add a line under `## Unreleased` in the changelog of the package you changed: [`tag-ontology`](packages/tag-ontology/CHANGELOG.md) or [`@tag-ontology/ui`](packages/ui/CHANGELOG.md).
+4. Fill in the [template](.github/PULL_REQUEST_TEMPLATE.md). Under **How I tested it**, check only the commands and systems you ran yourself, and say what is not tested.
+5. Add tests that fail without the change, or explain why there are none.
+6. A change to a command, a JSON field or an exit code updates [`docs/cli.md`](docs/cli.md), the versioned CLI contract, in the same pull request. Add a line under `## Unreleased` in the changelog of the package you changed: [`tag-ontology`](packages/tag-ontology/CHANGELOG.md) or [`@tag-ontology/ui`](packages/ui/CHANGELOG.md).
+7. You are responsible for every line, including any that AI wrote. Review it before you ask others to.
+
+### Before merging
+
+The Linux and Windows jobs have to pass; GitHub enforces it. The macOS job is not enforced, because GitHub sometimes has no macOS machine free and cancels it. Maintainers merge only when the macOS tests passed for the same commit, in CI or with `npm test` and `npm run test:disks` on a Mac. A macOS job that ran and failed always has to be fixed.
 
 Contributions are licensed under the [Apache License 2.0](LICENSE).
 
