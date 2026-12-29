@@ -2,11 +2,13 @@
 
 Changes to the `@tag-ontology/ui` package, the browser graph views shared by the Tag Ontology editors.
 
-## Unreleased
+## 0.1.7 — 2026-12-29
 
 ### Changed & Performance
 
-- **Core update:** Built on `tag-ontology` `0.8.0`.
+- **Core update:** Built on `tag-ontology` `0.9.0`. The graph views are the same as in 0.1.6.
+
+[Full changelog](https://github.com/tag-ontology/tag-ontology/compare/tag-ontology-ui-0.1.6...tag-ontology-ui-0.1.7)
 
 ## 0.1.6 — 2026-12-28
 
