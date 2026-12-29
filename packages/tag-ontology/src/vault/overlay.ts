@@ -1,10 +1,12 @@
 // Overlay tag files (TOW's .tow/documents*.json shape): note path -> { tags }. Format: docs/cli.md, Notes.
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { isRecord, isStringList } from '../core/guards.ts';
 import { issue, type Issue } from '../core/validate.ts';
+import { serialize, type RawDictionary } from '../core/dictionary.ts';
 import { cleanTags } from './frontmatter.ts';
 import { plainName, plainPath } from './place.ts';
+import { fileWrite, readText, type Write } from './write.ts';
 
 // A malformed overlay file or note path inside one, which the CLI reports as wrong usage.
 export class OverlayError extends Error {}
@@ -59,4 +61,40 @@ export function overlayIssues(root: string, overlay: Map<string, string[]>, scan
     if (!exists) issues.push(issue('overlay-missing-note', `Overlay tags refer to missing file ${path}.`, { path }));
   }
   return issues;
+}
+
+// Where TOW keeps the tags of a project's documents. The second file stays out of Git in a shared project.
+export const OVERLAY_FILES = ['.tow/documents.json', '.tow/documents.local.json'] as const;
+
+// Replacing the tag `from` with `to` in the overlay files, of all documents or those at `paths`. Tags match as everywhere,
+// without case and a leading #. Everything else of an entry stays. Throws before anything is written when a file can't be read.
+export function planOverlayRename(root: string, from: string, to: string, paths?: readonly string[], files: readonly string[] = OVERLAY_FILES): { paths: string[]; writes: Write[] } {
+  const plain = (tag: string): string => tag.trim().replace(/^#/, '').toLowerCase();
+  const old = plain(from), next = plain(to), wanted = paths && new Set(paths), changed = new Set<string>(), writes: Write[] = [];
+  for (const name of files) {
+    const file = resolve(root, name);
+    if (!existsSync(file)) continue;
+    const text = readText(file);
+    readOverlay(root, [name]);
+    const entries = JSON.parse(text) as Record<string, { tags: string[] }>;
+    let any = false;
+    for (const [key, entry] of Object.entries(entries)) {
+      const path = plainPath(root, key.replace(/^\.\//, ''));
+      if (wanted && !wanted.has(path) || !entry.tags.some(tag => plain(tag) === old)) continue;
+      // An entry that has the new tag already, in any case, keeps its own.
+      let present = old !== next && entry.tags.some(tag => plain(tag) === next);
+      entry.tags = entry.tags.flatMap(tag => {
+        if (plain(tag) !== old) return [tag];
+        if (present) return [];
+        present = true;
+        return [to];
+      });
+      any = true;
+      changed.add(path);
+    }
+    if (!any) continue;
+    const content = serialize(entries as unknown as RawDictionary);
+    writes.push(fileWrite(file, text, text.includes('\r\n') ? content.replaceAll('\n', '\r\n') : content));
+  }
+  return { paths: [...changed], writes };
 }

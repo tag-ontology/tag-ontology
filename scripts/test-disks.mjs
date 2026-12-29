@@ -48,7 +48,7 @@ const make = {
 let status = 1;
 try {
   make();
-  const home = new URL('../packages/tag-ontology/', import.meta.url), tests = ['place', 'write', 'scan', 'overlay'].map(name => `tests/${name}.test.ts`);
+  const home = new URL('../packages/tag-ontology/', import.meta.url), tests = ['place', 'write', 'settings', 'scan', 'overlay'].map(name => `tests/${name}.test.ts`);
   ({ status } = spawnSync(process.execPath, ['--conditions=source', '--test', ...tests], { cwd: home, stdio: 'inherit', env: { ...process.env, TEST_DISKS: disks.join(';') } }));
 } finally {
   for (const step of undo.reverse()) try { step(); } catch (error) { console.error(error.message); }

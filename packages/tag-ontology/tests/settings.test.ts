@@ -1,0 +1,84 @@
+import assert from 'node:assert/strict';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import test from 'node:test';
+import { findVault, inDocs, isProject, parseVaultSettings, planOverlayRename, readProjectSettings, readVaultSettings, realPlace, SettingsError, VAULT_DEFAULTS, vaultLayout, writeAll } from '../src/vault/index.ts';
+import { DISKS, folder } from './disks.ts';
+
+function write(root: string, files: Record<string, unknown>): string {
+  for (const [path, content] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), typeof content === 'string' ? content : JSON.stringify(content));
+  }
+  return root;
+}
+
+test('a vault is known by its settings, or by the dictionaries of older versions', t => {
+  const at = folder(t);
+  for (const [files, layout] of [
+    [{}, 'plain'], [{ 'tow/config.json': { kind: 'vault' }, '.tow/config.json': { kind: 'vault' } }, 'tow'], [{ '.tow/config.json': { kind: 'vault' } }, 'dot'], [{ '.tow/config.json': { kind: 'project' } }, 'plain'],
+    [{ 'tow.json': '{}' }, 'legacy'], [{ 'Category-Dictionary.md': '' }, 'legacy'], [{ 'Tag-Dictionary.json': '{\n}\n' }, 'plain'], [{ 'Tag-Dictionary.json': '{"a": {}}' }, 'legacy'], [{ 'Tag-Dictionary.json': '{' }, 'legacy'],
+    [{ 'tow/config.json': '{', 'tow/tag-dictionary.json': '{}' }, 'plain'],
+  ] as const) assert.equal(vaultLayout(write(join(at, String(Math.random())), { ...files, 'x': '' })), layout, JSON.stringify(files));
+});
+
+test('settings are checked, and join the defaults of the layout', t => {
+  const at = folder(t);
+  assert.equal(readVaultSettings(write(join(at, 'a'), { 'tow/config.json': { kind: 'vault', inbox: 'In', scope: 'vault' } })).inbox, 'In');
+  assert.equal(readVaultSettings(join(at, 'a')).tagDictionary, 'tow/tag-dictionary.json');
+  assert.equal(readVaultSettings(write(join(at, 'b'), { '.tow/config.json': { kind: 'vault' } })).tagDictionary, '.tow/tag-dictionary.json');
+  assert.equal(readVaultSettings(write(join(at, 'c'), { 'Category-Dictionary.md': '' })).tagDictionary, 'Tag-Dictionary.json');
+  assert.throws(() => readVaultSettings(write(join(at, 'd'), { 'tow/config.json': { kind: 'vault', nope: 'x' } })), { message: 'tow/config.json: unknown keys: nope' });
+  assert.deepEqual(parseVaultSettings({}), VAULT_DEFAULTS);
+  for (const [raw, message] of [
+    [[], /JSON object/], [{ kind: 'project' }, /kind: must be/], [{ inbox: '' }, /inbox: must be a non-empty string/], [{ inbox: 'a/b' }, /single folder name/], [{ inbox: '..' }, /single folder name/], [{ scope: 'all' }, /para, vault/],
+    [{ tagDictionary: 'x/' }, /trailing/], [{ tagDictionary: '../x' }, /without '\.\.'/], [{ attachments: '/x' }, /vault-relative/], [{ dailyNotes: './' }, /vault-relative/],
+  ] as const) assert.throws(() => parseVaultSettings(raw), (error: unknown) => error instanceof SettingsError && message.test(error.message), JSON.stringify(raw));
+});
+
+for (const disk of DISKS) test(`the vault of a command is found (${disk})`, t => {
+  const at = realPlace(folder(t, disk)), home = write(join(at, 'home'), { 'notes.txt': '' }), vault = write(join(at, '볼트'), { 'tow/config.json': { kind: 'vault' }, '문서/a.md': '' });
+  const other = write(join(home, 'other'), { '.tow/config.json': { kind: 'vault' } }), project = write(join(home, 'project'), { 'a.md': '' });
+  const find = (cwd: string, env = {}, root?: string) => { const found = findVault({ cwd, home, env, root }); return found && [found.root, found.source]; };
+  assert.equal(find(project), null);
+  assert.deepEqual(find(join(vault, '문서')), [vault, 'ancestor']);
+  assert.deepEqual(find(project, { TOW_VAULT: vault }), [vault, 'TOW_VAULT']);
+  assert.deepEqual(find(vault, { TOW_VAULT: other }), [vault, 'ancestor']);
+  assert.deepEqual(find(vault, {}, '~/other'), [other, 'root']);
+  write(home, { '.tow/config.json': { kind: 'user', vault: other } });
+  assert.deepEqual(find(project), [other, 'user']);
+  write(home, { 'tow/config.json': { kind: 'vault' } });
+  assert.deepEqual(find(project), [other, 'user'], 'the home folder itself is not looked at');
+  assert.throws(() => find(project, { TOW_VAULT: join(at, 'gone') }), /does not exist/);
+  write(home, { '.tow/config.json': { kind: 'user', vault: 'relative' } });
+  assert.throws(() => find(project), /invalid user config/);
+});
+
+test('a project says which documents it has', t => {
+  const at = folder(t);
+  assert.equal(readProjectSettings(at), null);
+  write(at, { '.tow/config.json': { kind: 'project', docs: ['docs/'], exclude: ['x'] } });
+  assert.ok(isProject(at));
+  const settings = readProjectSettings(at)!;
+  assert.deepEqual(settings, { docs: ['docs/'], exclude: ['x'] });
+  assert.deepEqual(['docs/a.md', 'docs', 'docs2/a.md'].map(path => inDocs(path, settings.docs)), [true, true, false]);
+  for (const [raw, message] of [['[]', /JSON object/], ['{', /can't read/], [{ kind: 'vault' }, /kind "project"/], [{ kind: 'project', docs: 'x' }, /lists of strings/]] as const) {
+    write(at, { '.tow/config.json': raw });
+    assert.throws(() => readProjectSettings(at), message);
+  }
+});
+
+for (const disk of DISKS) test(`a tag is renamed in .tow/ (${disk})`, t => {
+  const at = write(folder(t, disk), { '문서/한글.md': 'x', 'b.md': 'x', 'c.md': 'x' });
+  const shared = { '문서/한글.md': { tags: ['RAG', 'llm'], sha256: '0', more: 1 }, './b.md': { tags: ['rag', 'New'] }, 'c.md': { tags: ['ragged'] } };
+  write(at, { '.tow/documents.json': shared, '.tow/documents.local.json': '{\r\n"문서/한글.md": {"tags": ["#rag"]}\r\n}\r\n' });
+  const before = readFileSync(join(at, '.tow/documents.json'), 'utf8'), plan = planOverlayRename(at, 'rag', 'new');
+  assert.deepEqual(plan.paths, ['문서/한글.md', 'b.md']);
+  assert.equal(readFileSync(join(at, '.tow/documents.json'), 'utf8'), before, 'nothing is written yet');
+  assert.deepEqual(planOverlayRename(at, 'rag', 'new', ['c.md']).writes, []);
+  writeAll(plan.writes);
+  assert.deepEqual(JSON.parse(readFileSync(join(at, '.tow/documents.json'), 'utf8')), { '문서/한글.md': { tags: ['new', 'llm'], sha256: '0', more: 1 }, './b.md': { tags: ['New'] }, 'c.md': { tags: ['ragged'] } });
+  assert.equal(readFileSync(join(at, '.tow/documents.local.json'), 'utf8'), '{\r\n"문서/한글.md": {"tags": ["new"]}\r\n}\r\n');
+  write(at, { '.tow/documents.local.json': '{,' });
+  assert.throws(() => planOverlayRename(at, 'new', 'x'), /not valid JSON/);
+});
