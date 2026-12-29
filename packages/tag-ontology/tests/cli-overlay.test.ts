@@ -149,7 +149,7 @@ test('an overlay key with a case-mismatched parent directory is reported missing
   assert.deepEqual((run.doc.issues as { code: string; path: string }[]).filter(i => i.code === 'overlay-missing-note').map(i => i.path), ['Docs/Plain.md']);
 });
 
-test('overlay path checks propagate filesystem errors other than missing paths', t => {
+test('overlay path checks propagate filesystem errors other than missing paths', { skip: process.platform === 'win32' && 'chmod closes no folder there' }, t => {
   const vault = overlayVault(t);
   const blocked = join(vault, 'blocked');
   mkdirSync(blocked);
