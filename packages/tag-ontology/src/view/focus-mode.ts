@@ -1,8 +1,6 @@
 import type { Ontology } from '../core/ontology.ts';
 import type { NativeData, Resolved } from './layer.ts';
 
-export { linkTone as focusLinkTone } from './layer.ts';
-
 export type FocusMode = 'off' | 'neighbors' | 'direct+notes' | 'branch' | 'branch+direct-notes' | 'branch+notes';
 
 export const FOCUS_MODES: readonly FocusMode[] = [

@@ -1,3 +1,4 @@
+import { fold } from '../core/guards.ts';
 import type { Ontology } from '../core/ontology.ts';
 import { hierarchyColor } from './colors.ts';
 
@@ -21,11 +22,11 @@ export interface Resolved {
 export function resolveTags(model: Ontology, data: NativeData, expanded: ReadonlySet<string>, root?: string): Resolved {
   // Unplaced entries have no position in the hierarchy, so they stay ordinary tags.
   const placed = root ? new Set(model.placed.has(root) ? [root, ...model.descendants(root)] : []) : model.placed;
-  // The core graph merges tag case variants into one node, so match dictionary keys the same way.
-  const byLower = new Map([...placed].map(tag => [tag.toLowerCase(), tag]));
+  // The core graph merges tag case and Unicode form variants into one node, so match dictionary keys the same way.
+  const byLower = new Map([...placed].map(tag => [fold(tag), tag]));
   const tagOf = new Map<string, string>(), idOf = new Map<string, string>(), range = new Set<string>();
   for (const [id, node] of Object.entries(data.nodes)) {
-    const tag = node.type === 'tag' ? byLower.get(id.slice(1).toLowerCase()) : undefined;
+    const tag = node.type === 'tag' ? byLower.get(fold(id.slice(1))) : undefined;
     if (tag) { tagOf.set(id, tag); idOf.set(tag, id); }
   }
   const pending = [...tagOf.values(), ...(root && placed.has(root) ? [root] : [])];
@@ -106,22 +107,6 @@ export function hideNotes(data: NativeData): NativeData {
     nodes[id] = { ...node, links: Object.fromEntries(Object.entries(node.links).filter(([target]) => Object.hasOwn(nodes, target))) };
   }
   return { ...data, nodes };
-}
-
-export interface FocusScope { descendants: boolean; notes: boolean }
-
-// What Focus keeps bright: the tag and the tags next to it (its parents, children and related tags), plus every tag below it if
-// the scope says so, as far as they are visible. With notes, the notes on the tag itself, and on its descendants when those are
-// in; the notes on the tags next to it stay dark. A hidden tag never brightens the visible tag standing in for it.
-export function focusIds(data: NativeData, resolved: Resolved, model: Ontology, tag: string, scope: FocusScope): Set<string> {
-  const visibleIds = (tags: Iterable<string>) => [...tags].filter(item => resolved.visible.has(item)).map(item => resolved.idOf.get(item)!);
-  const branch = new Set(visibleIds([tag, ...scope.descendants ? model.descendants(tag) : []]));
-  const next = [...model.entries.get(tag)?.broader ?? [], ...model.children.get(tag) ?? [], ...model.related(tag)];
-  const ids = new Set([...branch, ...visibleIds(next)]);
-  if (scope.notes) for (const [id, node] of Object.entries(data.nodes)) {
-    if (node.type !== 'tag' && Object.keys(node.links).some(target => branch.has(target))) ids.add(id);
-  }
-  return ids;
 }
 
 export type Tone = 'accent' | 'normal' | 'faded';

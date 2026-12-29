@@ -1,5 +1,5 @@
 // Which files of a vault are notes, and what `tag-ontology scan` reads from each (docs/cli.md, Notes).
-import { lstatSync, readdirSync, readFileSync } from 'node:fs';
+import { lstatSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import { globToRegExp } from '../core/glob.ts';
 import { isIncludedNote } from '../core/ontology.ts';
@@ -57,11 +57,11 @@ export function readNotes(root: string, options: ScanOptions = {}): { notes: Rea
   };
   for (const given of options.paths ?? ['.']) {
     const wanted = posixPath(relative(resolve(root), resolve(root, given)));
-    if (wanted.startsWith('..') || isAbsolute(wanted)) throw new PathError(`${given} is outside the vault root.`);
+    if (wanted === '..' || wanted.startsWith('../') || isAbsolute(wanted)) throw new PathError(`${given} is outside the vault root.`);
     const path = plainPath(root, wanted);
     if (path && excluded(path)) continue;
     // Every part of the path is checked, folders on the way too: a link there could lead anywhere, outside the root as well.
-    let stats = lstatSync(root);
+    let stats = statSync(root);
     const parts = path ? path.split('/') : [];
     for (const [i] of parts.entries()) {
       const part = lstatSync(join(root, ...parts.slice(0, i + 1)), { throwIfNoEntry: false });

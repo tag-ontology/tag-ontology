@@ -47,6 +47,8 @@ for (const disk of DISKS) {
     link(join(inside, 'b'), join(inside, 'a'));
     link(join(inside, 'a'), join(inside, 'b'));
     assert.equal(typeof realPlace(join(inside, 'a/x')), 'string', 'a circle of links ends');
+    assert.equal(pathWithin(inside, join(inside, 'a/x')), null, 'a circle of links fails closed');
+    assert.equal(isInside(inside, join(inside, 'a/x')), false, 'a circle of links is not inside');
   });
 
   at('.. after a link leaves the folder that the link leads to', (root, context) => {

@@ -1,4 +1,5 @@
 // Changes to the raw dictionary JSON, kept free of Obsidian so they can be tested on their own.
+import { fold } from './guards.ts';
 
 export type RawEntry = { description: string; aliases?: string[]; broader?: string[]; related?: string[]; [key: string]: unknown };
 export type RawDictionary = Record<string, RawEntry>;
@@ -100,8 +101,8 @@ export function tagNameError(name: string): string | undefined {
 export function nameError(name: string, dict: RawDictionary, current?: string): string | undefined {
   const error = tagNameError(name);
   if (error) return error;
-  // The core graph merges tags that differ only in case, so the dictionary can't hold both.
-  const existing = Object.keys(dict).find(key => key !== current && key.toLowerCase() === name.toLowerCase());
+  // The core graph merges tag case and Unicode form variants into one node, so the dictionary can't hold both.
+  const target = fold(name), existing = Object.keys(dict).find(key => key !== current && fold(key) === target);
   return existing === undefined ? undefined : `#${existing} is already in the dictionary.`;
 }
 
@@ -141,7 +142,7 @@ export function deletionPreview(dict: RawDictionary, tag: string): { parents: st
 // which tags link to it (the change is computed against those links), the tags the draft names, and a new name taken meanwhile.
 // Other fields of linked tags are kept by apply, so they are no conflict.
 export function conflicts(base: RawDictionary, latest: RawDictionary, change: Change): string[] {
-  const taken = (name: string, own?: string) => Object.keys(latest).some(key => key !== own && key.toLowerCase() === name.toLowerCase());
+  const taken = (name: string, own?: string) => { const target = fold(name); return Object.keys(latest).some(key => key !== own && fold(key) === target); };
   if (change.kind === 'add') {
     const { name, parents, children, related } = change.draft;
     return [...new Set([...taken(name) ? [name] : [], ...[...parents, ...children, ...related].filter(item => !Object.hasOwn(latest, item))])];

@@ -316,3 +316,25 @@ test('the commands tell wrong usage and unreadable frontmatter from no result', 
   assert.match(cli(['search-docs', '--tags', 'redis'], root).stdout, /a\/timeout\.md {2}세션 만료 시간 조정/);
   assert.match(cli(['search-tags', 'nothing-like-it-xyz'], root).stdout, /No matching tags/);
 });
+
+test('quoted phrases keep exact matches for Hangul, arrows, mid-word phrases, and NFC properties', () => {
+  const custom = [
+    note('a.md', [], { ['제목'.normalize('NFD')]: '가나다' }, 'submachine learning pipeline -> step 한글입니다 책'),
+    note('b.md', [], { title: 'Other' }, 'completely unrelated note'),
+  ];
+  assert.deepEqual(paths({ body: '"machine learning"' }, undefined, custom), ['a.md']);
+  assert.deepEqual(paths({ body: '"->"' }, undefined, custom), ['a.md']);
+  assert.deepEqual(paths({ body: '"책"' }, undefined, custom), ['a.md']);
+  assert.deepEqual(paths({ body: '"한글"' }, undefined, custom), ['a.md']);
+  assert.deepEqual(paths({ where: ['제목=가나다'] }, undefined, custom), ['a.md']);
+  assert.deepEqual(paths({ body: '"absent phrase"' }, undefined, custom), []);
+});
+
+test('globToRegExp collapses repeated wildcard segments without hanging', () => {
+  const many = Array.from({ length: 24 }, () => '**').join('/') + '/target.md';
+  const custom = [
+    note('a/b/c/target.md', [], null, 'hit'),
+    note('a/b/c/other.md', [], null, 'miss'),
+  ];
+  assert.deepEqual(paths({ path: many }, undefined, custom), ['a/b/c/target.md']);
+});

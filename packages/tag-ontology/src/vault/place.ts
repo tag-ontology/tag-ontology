@@ -8,7 +8,7 @@ export class VaultError extends Error {}
 // The path without links, also when its end, or what a link leads to, does not exist yet. It keeps the drive or share it
 // was given by: on Windows the native name would turn Z: into the server's path. Node's own realpathSync is not used: it
 // takes the .. of a link's target as text, where the system first follows the link before it.
-export function realPlace(path: string): string {
+function resolvePlace(path: string): { path: string; looped: boolean } {
   const full = resolve(path), split = (text: string): string[] => text.split(process.platform === 'win32' ? /[\\/]/ : '/').filter(part => part && part !== '.');
   let at = parse(full).root, links = 0;
   const left = split(full.slice(at.length));
@@ -19,7 +19,7 @@ export function realPlace(path: string): string {
     try { target = readlinkSync(next); } catch { /* A file, a folder, or nothing. */ }
     if (target === undefined) { at = next; continue; }
     // A circle leads nowhere, and nothing can be opened by it.
-    if (++links > 100) return full;
+    if (++links > 100) return { path: full, looped: true };
     // Windows takes .. as text, also here.
     if (process.platform === 'win32') target = normalize(target);
     if (isAbsolute(target)) { at = parse(target).root; target = target.slice(at.length); }
@@ -27,8 +27,12 @@ export function realPlace(path: string): string {
   }
   // The system has the last word about what is there.
   const [found, wanted] = [idOf(at), idOf(full)];
-  if (wanted !== null && found !== wanted) try { return realpathSync.native(full); } catch { /* It is gone. */ }
-  return at;
+  if (wanted !== null && found !== wanted) try { return { path: realpathSync.native(full), looped: false }; } catch { /* It is gone. */ }
+  return { path: at, looped: false };
+}
+
+export function realPlace(path: string): string {
+  return resolvePlace(path).path;
 }
 
 // The number the disk has for a file or folder. It is the same by every name (d: and D:, RUNNER~1, Z: and \\server\share).
@@ -48,10 +52,12 @@ export function isSamePlace(a: string, b: string): boolean {
   return one !== null && two !== null ? one === two : relative(realPlace(a), realPlace(b)) === '';
 }
 
-// The way from `root` to `path` with every link followed, with /; '' for the root itself, null when it lies elsewhere.
+// The way from `root` to `path` with every link followed, with /; '' for the root itself, null when it lies elsewhere or loops.
 export function pathWithin(root: string, path: string): string | null {
+  const resolved = resolvePlace(path);
+  if (resolved.looped || resolvePlace(root).looped) return null;
   const parts: string[] = [];
-  for (let at = realPlace(path); ; at = dirname(at)) {
+  for (let at = resolved.path; ; at = dirname(at)) {
     if (isSamePlace(at, root)) return parts.join('/');
     if (dirname(at) === at) return null;
     parts.unshift(basename(at));
@@ -86,7 +92,7 @@ export function leadsOutMessage(root: string, files: readonly string[]): string 
 // Throws when `folder` lies outside `root` or can't be reached because of a link. A project from somewhere else can hold
 // one, such as `.tow/` itself, that leads a write to any file of the user.
 export function requireInside(root: string, folder: string): void {
-  for (let at = folder; at !== root && dirname(at) !== at; at = dirname(at)) requireTarget(root, at);
+  for (let at = folder; !isSamePlace(at, root) && dirname(at) !== at; at = dirname(at)) requireTarget(root, at);
   if (!isInside(root, folder)) throw new LinkError(`Nothing was written. ${leadsOutMessage(root, [folder])}`);
 }
 

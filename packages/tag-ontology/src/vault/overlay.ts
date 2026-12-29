@@ -1,11 +1,11 @@
 // Overlay tag files (TOW's .tow/documents*.json shape): note path -> { tags }. Format: docs/cli.md, Notes.
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { fold, isRecord, isStringList } from '../core/guards.ts';
 import { issue, type Issue } from '../core/validate.ts';
 import { serialize, type RawDictionary } from '../core/dictionary.ts';
 import { cleanTags } from './frontmatter.ts';
-import { plainName, plainPath, requireInside, VaultError } from './place.ts';
+import { isInside, LinkError, plainName, plainPath, requireInside, shownPath, VaultError } from './place.ts';
 import { fileWrite, readText, type Write } from './write.ts';
 
 // A malformed overlay file or note path inside one, which the CLI reports as wrong usage.
@@ -55,8 +55,13 @@ export function overlayIssues(root: string, overlay: Map<string, string[]>, scan
         if (error instanceof Error && 'code' in error && (error.code === 'ENOENT' || error.code === 'ENOTDIR')) { exists = false; break; }
         throw error;
       }
-      if (!entries.includes(part) && !entries.some(entry => plainName(parent, entry) === part)) { exists = false; break; }
-      parent = resolve(parent, part);
+      const matched = entries.includes(part) ? part : entries.find(entry => plainName(parent, entry) === part);
+      if (matched === undefined) { exists = false; break; }
+      const child = resolve(parent, matched);
+      const stat = lstatSync(child, { throwIfNoEntry: false });
+      // In-vault symlinks stay silently ignored per docs/cli.md; never follow symlinks escaping the root, dangling, or looping.
+      if (!stat || (stat.isSymbolicLink() && (!isInside(root, child) || !existsSync(child)))) { exists = false; break; }
+      parent = child;
     }
     if (!exists) issues.push(issue('overlay-missing-note', `Overlay tags refer to missing file ${path}.`, { path }));
   }
@@ -74,8 +79,16 @@ export function planOverlayRename(root: string, from: string, to: string, paths?
   const old = plain(from), next = plain(to), wanted = paths && new Set(paths), changed = new Set<string>(), writes: Write[] = [];
   for (const name of files) {
     const file = resolve(root, name);
-    if (!existsSync(file)) continue;
+    let stat;
+    try {
+      stat = lstatSync(file, { throwIfNoEntry: false });
+    } catch (error) {
+      if (error instanceof Error && 'code' in error && error.code === 'ENOTDIR') continue;
+      throw error;
+    }
+    if (!stat) continue;
     requireInside(root, dirname(file));
+    if (stat.isSymbolicLink()) throw new LinkError(`Nothing was written. ${shownPath(root, file)} is a symbolic link. Replace the link with a file of its own.`);
     const text = readText(file);
     readOverlay(root, [name]);
     const entries = JSON.parse(text) as Record<string, { tags: string[] }>;

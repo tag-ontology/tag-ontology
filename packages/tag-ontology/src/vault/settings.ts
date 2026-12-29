@@ -139,13 +139,13 @@ export function parseVaultSettings(raw: unknown, defaults: VaultSettings = VAULT
   for (const [key, value] of Object.entries(settings)) {
     if (typeof value !== 'string' || !value) throw new SettingsError(`${key}: must be a non-empty string`);
     if (FOLDERS.includes(key)) {
-      if (value.includes('/') || value === '.' || value === '..') throw new SettingsError(`${key}: must be a single folder name, without '/'`);
+      if (value.includes('/') || value.includes('\\') || /^[A-Za-z]:/.test(value) || value === '.' || value === '..') throw new SettingsError(`${key}: must be a single folder name, without '/'`);
     } else if (key === 'scope') {
       if (value !== 'para' && value !== 'vault') throw new SettingsError('scope: must be one of para, vault');
     } else {
       const parts = value.split('/').filter(part => part && part !== '.');
       if (key.endsWith('Dictionary') && value.endsWith('/')) throw new SettingsError(`${key}: must name a file, without a trailing '/'`);
-      if (isAbsolute(value) || value.startsWith('/') || parts.includes('..') || !parts.length) throw new SettingsError(`${key}: must be a vault-relative path without '..'`);
+      if (value.includes('\\') || /^[A-Za-z]:/.test(value) || isAbsolute(value) || value.startsWith('/') || parts.includes('..') || !parts.length) throw new SettingsError(`${key}: must be a vault-relative path without '..'`);
     }
   }
   return { ...defaults, ...settings as Partial<VaultSettings> };

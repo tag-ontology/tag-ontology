@@ -103,7 +103,7 @@ export class GraphControls {
   private state: SharedGraphState;
   private viewSettings: DisplaySettingsState = defaultDisplaySettings();
   private searchTimer: ReturnType<typeof setTimeout> | undefined;
-  private sliderTimer: ReturnType<typeof setTimeout> | undefined;
+  private readonly sliderTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private syncs: (() => void)[] = [];
   private isOpen = false;
 
@@ -161,27 +161,37 @@ export class GraphControls {
       clearTimeout(this.searchTimer);
       this.searchTimer = undefined;
     }
-    if (this.sliderTimer !== undefined) {
-      clearTimeout(this.sliderTimer);
-      this.sliderTimer = undefined;
-    }
+    for (const timer of this.sliderTimers.values()) clearTimeout(timer);
+    this.sliderTimers.clear();
     this.panel.remove();
   }
 
-  private emitDebouncedSlider(patch: SharedGraphStatePatch): void {
-    if (this.sliderTimer !== undefined) clearTimeout(this.sliderTimer);
-    this.sliderTimer = setTimeout(() => {
-      this.sliderTimer = undefined;
+  private emitDebouncedSlider(key: string, patch: SharedGraphStatePatch): void {
+    const prev = this.sliderTimers.get(key);
+    if (prev !== undefined) clearTimeout(prev);
+    this.sliderTimers.set(key, setTimeout(() => {
+      this.sliderTimers.delete(key);
       this.callbacks.onPatch(patch);
-    }, 60);
+    }, 60));
   }
 
-  private flushSlider(patch: SharedGraphStatePatch): void {
-    if (this.sliderTimer !== undefined) {
-      clearTimeout(this.sliderTimer);
-      this.sliderTimer = undefined;
+  private flushSlider(key: string, patch: SharedGraphStatePatch): void {
+    const prev = this.sliderTimers.get(key);
+    if (prev !== undefined) {
+      clearTimeout(prev);
+      this.sliderTimers.delete(key);
     }
     this.callbacks.onPatch(patch);
+  }
+
+  private clearSliderTimers(keys: readonly string[]): void {
+    for (const key of keys) {
+      const timer = this.sliderTimers.get(key);
+      if (timer !== undefined) {
+        clearTimeout(timer);
+        this.sliderTimers.delete(key);
+      }
+    }
   }
 
   private resetDefaults(section: SectionKey | 'all'): void {
@@ -189,9 +199,11 @@ export class GraphControls {
       clearTimeout(this.searchTimer);
       this.searchTimer = undefined;
     }
-    if (this.sliderTimer !== undefined && (section === 'display' || section === 'forces' || section === 'all')) {
-      clearTimeout(this.sliderTimer);
-      this.sliderTimer = undefined;
+    if (section === 'display' || section === 'all') {
+      this.clearSliderTimers(['display.textFadeThreshold', 'display.nodeSize', 'display.linkThickness', 'display.labelSize']);
+    }
+    if (section === 'forces' || section === 'all') {
+      this.clearSliderTimers(Object.keys(FORCES).map(key => `forces.${key}`));
     }
     const patch: SharedGraphStatePatch = {};
     if (section === 'filters' || section === 'all') patch.filters = defaultFilters(this.showVaultFilters);
@@ -520,11 +532,11 @@ export class GraphControls {
         () => this.state.display[key],
         value => {
           this.state = { ...this.state, display: { ...this.state.display, [key]: value } };
-          this.emitDebouncedSlider({ display: { [key]: value } });
+          this.emitDebouncedSlider(`display.${key}`, { display: { [key]: value } });
         },
         value => {
           this.state = { ...this.state, display: { ...this.state.display, [key]: value } };
-          this.flushSlider({ display: { [key]: value } });
+          this.flushSlider(`display.${key}`, { display: { [key]: value } });
         },
       );
     };
@@ -614,11 +626,11 @@ export class GraphControls {
         () => this.state.forces[key],
         value => {
           this.state = { ...this.state, forces: { ...this.state.forces, [key]: value } };
-          this.emitDebouncedSlider({ forces: { [key]: value } });
+          this.emitDebouncedSlider(`forces.${key}`, { forces: { [key]: value } });
         },
         value => {
           this.state = { ...this.state, forces: { ...this.state.forces, [key]: value } };
-          this.flushSlider({ forces: { [key]: value } });
+          this.flushSlider(`forces.${key}`, { forces: { [key]: value } });
         },
       );
     }

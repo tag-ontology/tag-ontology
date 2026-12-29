@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DEFAULT_VIEW_SETTINGS, setLocale } from 'tag-ontology/view';
-import type { SharedGraphSettingsPatch, SharedGraphStatePatch } from '../src/adapter.ts';
+import type { ContextMenuItem, ContextMenuTrigger, SharedGraphSettingsPatch, SharedGraphStatePatch } from '../src/adapter.ts';
 import { GraphControls } from '../src/controls/controls.ts';
 import { GraphLegend } from '../src/controls/legend.ts';
 
@@ -14,6 +14,11 @@ class FakeElement {
   readonly styleProps = new Map<string, string>();
   children: FakeElement[] = [];
   parent: FakeElement | null = null;
+  isConnected = true;
+  clientHeight = 400;
+  offsetHeight = 20;
+  offsetWidth = 20;
+  scrollHeight = 20;
   textContent = '';
   title = '';
   value = '';
@@ -73,6 +78,10 @@ class FakeElement {
 
   get firstChild(): FakeElement | null {
     return this.children[0] ?? null;
+  }
+
+  get parentElement(): FakeElement | null {
+    return this.parent;
   }
 
   appendChild(child: FakeElement): FakeElement {
@@ -146,6 +155,18 @@ class FakeElement {
     return event;
   }
 
+  getBoundingClientRect() {
+    return { left: 10, top: 20, right: 30, bottom: 40, width: 20, height: 20 };
+  }
+
+  querySelector(): FakeElement | null {
+    return null;
+  }
+
+  querySelectorAll(): FakeElement[] {
+    return [];
+  }
+
   all(): FakeElement[] {
     return [this, ...this.children.flatMap(child => child.all())];
   }
@@ -161,7 +182,7 @@ interface FakeEvent {
 }
 
 class FakeDocument {
-  readonly defaultView = null;
+  defaultView: unknown = null;
   readonly body: FakeElement;
 
   constructor() {
@@ -303,4 +324,67 @@ test('GraphLegend hides when custom hierarchy colors are off and renders swatche
   legend.render({ ...DEFAULT_VIEW_SETTINGS, customColors: false, hierarchyColors: true });
   assert.equal(root.hidden, true, 'turning customColors off hides legend again');
   legend.destroy();
+});
+
+test('GraphControls debounces sliders independently per key', async () => {
+  setLocale('en');
+  const doc = new FakeDocument();
+  const root = doc.createElement('div');
+  const patches: SharedGraphStatePatch[] = [];
+  const controls = new GraphControls(
+    root as unknown as HTMLElement,
+    makeAdapter(false),
+    {
+      onPatch: patch => { patches.push(patch); },
+      onSettingsPatch() {},
+    },
+  );
+  const sliders = root.all().filter(el => el.tagName === 'INPUT' && el.type === 'range');
+  assert.ok(sliders.length >= 2);
+  sliders[0]!.value = '1.5';
+  sliders[0]!.dispatch('input');
+  sliders[1]!.value = '2.5';
+  sliders[1]!.dispatch('input');
+  await new Promise(resolve => { setTimeout(resolve, 90); });
+  assert.equal(patches.length, 2, 'dragging two sliders within debounce window emits both patches');
+  controls.destroy();
+});
+
+test('GraphLegend delegates palette menu with headings and uses ownerDocument ResizeObserver', () => {
+  setLocale('en');
+  const doc = new FakeDocument();
+  let observed = 0;
+  let disconnected = 0;
+  doc.defaultView = {
+    getComputedStyle: () => ({ rowGap: '0' }),
+    ResizeObserver: class {
+      observe() { observed++; }
+      disconnect() { disconnected++; }
+    },
+  };
+  const overlay = doc.createElement('div');
+  const root = doc.createElement('div');
+  overlay.appendChild(root);
+  let menuCall: { trigger: ContextMenuTrigger; items: readonly ContextMenuItem[] } | undefined;
+  const chosen: string[] = [];
+  const legend = new GraphLegend(
+    root as unknown as HTMLElement,
+    {
+      ...makeAdapter(false),
+      showContextMenu(trigger, items) { menuCall = { trigger, items }; },
+    },
+    { choosePalette: key => { chosen.push(key); }, setColor() {}, savePalette() {} },
+    { useAdapterMenu: true },
+  );
+  legend.render({ ...DEFAULT_VIEW_SETTINGS, customColors: true, hierarchyColors: true });
+  assert.equal(observed, 1, 'uses ownerDocument.defaultView.ResizeObserver');
+  const paletteBtn = root.all().find(el => el.classList.contains('tag-ontology-legend-palette'))!;
+  paletteBtn.dispatch('click');
+  assert.ok(menuCall, 'delegates menu to adapter.showContextMenu');
+  assert.ok(menuCall.items.some(item => item.heading === true), 'emits heading items for palette groups');
+  const preset = menuCall.items.find(item => !item.heading && item.checked === false && !item.separatorBefore)!;
+  void preset.action();
+  assert.equal(chosen.length, 1);
+  legend.destroy();
+  assert.equal(disconnected, 1, 'disconnects ResizeObserver on destroy');
 });

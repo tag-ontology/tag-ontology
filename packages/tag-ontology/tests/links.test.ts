@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { resolveLink } from '../src/vault/index.ts';
+import { createLinkResolver, resolveLink } from '../src/vault/index.ts';
 
 const paths = ['A.md', 'docs/A.md', 'docs/sub/B.md', 'notes/B.md', 'x/y/B.md', 'docs/Note.md', 'z/b.md'];
 
@@ -30,4 +30,17 @@ test('no match, an empty target or a path above the root gives null', () => {
   assert.equal(resolveLink(paths, 'docs/q.md', '../../A.md'), null);
   assert.equal(resolveLink(paths, 'q.md', 'pic.png'), null);
   assert.equal(resolveLink(paths, 'docs/q.md', '/A.md'), null);
+});
+
+test('createLinkResolver matches exact paths before NFC fallback and resolves NFD Hangul', () => {
+  const nfd = '문서/한글.md'.normalize('NFD');
+  const nfc = '문서/한글.md';
+  const resolver = createLinkResolver([nfd, 'other/노트.md']);
+  assert.equal(resolver.resolve('q.md', nfc), nfd);
+  assert.equal(resolver.resolve('q.md', '한글'), nfd);
+  assert.equal(resolver.resolve('q.md', '노트'.normalize('NFD')), 'other/노트.md');
+
+  const both = createLinkResolver([nfd, nfc]);
+  assert.equal(both.resolve('q.md', nfd), nfd);
+  assert.equal(both.resolve('q.md', nfc), nfc);
 });

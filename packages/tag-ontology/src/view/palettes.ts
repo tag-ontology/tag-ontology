@@ -1,3 +1,4 @@
+import { fold } from '../core/guards.ts';
 import { PALETTE_PRESETS, paletteFor, samePalette } from './colors.ts';
 import { t, translatePaletteSource } from './i18n/index.ts';
 import { isPaletteName, type ViewSettings } from './settings.ts';
@@ -45,14 +46,15 @@ export function resizePalette(settings: ViewSettings, delta: 1 | -1): ReturnType
 export function editPalette(settings: ViewSettings, colors: readonly string[]): Pick<ViewSettings, 'hierarchyPalette' | 'hierarchyPalettePreset' | 'customHierarchyPalette' | 'workingPaletteSource'> {
   const key = paletteSelection(settings);
   return { hierarchyPalette: [...colors], hierarchyPalettePreset: 'custom', customHierarchyPalette: [...colors],
-    workingPaletteSource: key === 'custom' ? settings.workingPaletteSource : PALETTE_PRESETS[key]?.name
+    workingPaletteSource: key === 'custom' ? settings.workingPaletteSource : (Object.hasOwn(PALETTE_PRESETS, key) ? PALETTE_PRESETS[key]?.name : undefined)
       ?? settings.savedHierarchyPalettes.find(palette => 'saved:' + palette.name === key)?.name ?? 'Palette' };
 }
 
 export function savePalette(settings: ViewSettings, input: string): Pick<ViewSettings, 'savedHierarchyPalettes' | 'hierarchyPalettePreset' | 'customHierarchyPalette' | 'workingPaletteSource'> {
   if (!isPaletteName(input)) throw new PaletteValidationError('invalid-name', 'Enter a palette name of 1–80 characters, without line breaks.');
   const name = input.trim();
-  if (settings.savedHierarchyPalettes.some(palette => palette.name.toLowerCase() === name.toLowerCase())) throw new PaletteValidationError('duplicate-name', 'A palette with this name already exists. Choose another name.');
+  const folded = fold(name);
+  if (settings.savedHierarchyPalettes.some(palette => fold(palette.name) === folded)) throw new PaletteValidationError('duplicate-name', 'A palette with this name already exists. Choose another name.');
   const working = paletteSelection(settings) === 'custom';
   return { savedHierarchyPalettes: [...settings.savedHierarchyPalettes, { name, colors: [...settings.hierarchyPalette] }],
     hierarchyPalettePreset: 'saved:' + name, customHierarchyPalette: working ? [] : [...settings.customHierarchyPalette],

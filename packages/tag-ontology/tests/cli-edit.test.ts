@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { cli, copyOfFixture, json } from './cli-helper.ts';
@@ -161,4 +161,21 @@ test('plan removes dangling related references while preserving the original dic
     tag: 'a', status: 'changed', before: { description: 'A', broader: [], related: ['missing'] }, after: { description: 'A', broader: [] },
   }]);
   assert.equal(readFileSync(dictionary, 'utf8'), original);
+});
+
+test('apply refuses relative dictionaries and symlinked changes files outside the vault root', { skip: process.platform === 'win32' }, t => {
+  const vault = copyOfFixture(t);
+  const outside = copyOfFixture(t);
+  const outDict = join(outside, 'Tag-Dictionary.json');
+  const outChanges = write(outside, { changes: [] });
+  const linkChanges = join(vault, 'changes-link.json');
+  symlinkSync(outChanges, linkChanges);
+  assert.equal(cli(['apply', linkChanges, '--base', hashOf(join(vault, 'Tag-Dictionary.json')), '--json'], vault).code, 2);
+  const file = write(vault, { changes: [] });
+  assert.equal(cli(['apply', file, '--dictionary', '../outside.json', '--base', hashOf(outDict), '--json'], vault).code, 2);
+
+  const list = join(vault, 'files.json');
+  symlinkSync(join(outside, 'notes/Alpha.md'), join(vault, 'sym-note.md'));
+  writeFileSync(list, JSON.stringify(['sym-note.md']));
+  assert.equal(cli(['search-docs', '--path', '**', '--files', list, '--json'], vault).code, 2);
 });
