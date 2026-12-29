@@ -181,3 +181,15 @@ The `tag-ontology/view` subpath holds the editor-independent view logic shared a
 - **A note's `aliases` count as its title:** Obsidian uses them as other names of the note, and people search for those.
 - **The caller decides what may be read:** the core knows neither Git nor a project's private folders, so `--files` takes the list of notes instead of the core learning those rules.
 - **Cost:** every run reads every note.
+
+## 26. Files of the user are handled once, on every disk
+
+`tag-ontology/vault` says where a path leads (`isInside`, `isSamePlace`, `requireInside`), writes files (`replaceFile`, `noteWrite`, `writeAll`), and reads the settings that TOW keeps in a vault or project (`findVault`, `readVaultSettings`, `readProjectSettings`). TOW and the VS Code extension had two copies of this.
+
+- **Why:** the same fault had to be found and fixed in each copy: a link in `.tow/` that led a write out of the project, a note left empty on a full disk, `d:` and `D:` taken for two folders.
+- **Folders are compared by number:** a folder has several names (`d:` and `D:`, `RUNNER~1`, `Z:` and `\\server\share`), and one number from the disk. It was distinct and stable on APFS, NTFS, ext4, exFAT, FAT32 and a Windows share. Names decide only where a disk has no number. Files are opened by the path that was given: the native name turns a network drive into the server's path.
+- **Names are composed (NFC) when that names the same file:** macOS lists 한글.md decomposed on USB disks, and Git, editors and stored paths have it composed. On Linux both can exist, and then each keeps its own.
+- **All or nothing:** every write can be undone, a note is written in place so that its creation date stays, and nothing that another program saved is written over.
+- **The CLI uses none of the settings:** [11](#11-no-vault-conventions-in-the-cli) and [22](#22-support-tows-tow-files-without-adopting-its-conventions) stay. Which folders hold notes is up to the caller.
+- **Tested on the disks themselves:** `npm run test:disks` makes USB disks and a network share for the run, on Windows, macOS and Linux.
+- **Rejected:** comparing paths as text; relative paths alone, which don't show that `.tow/` is a link.

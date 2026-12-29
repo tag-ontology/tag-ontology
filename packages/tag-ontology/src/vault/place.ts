@@ -2,6 +2,9 @@
 import { existsSync, lstatSync, readdirSync, readlinkSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
+// What stops this package from reading or writing the user's files; its subclasses say what.
+export class VaultError extends Error {}
+
 // The path without links, also when its end, or what a link leads to, does not exist yet. It keeps the drive or share it
 // was given by: on Windows the native name would turn Z: into the server's path.
 export function realPlace(path: string, links = 40): string {
@@ -32,13 +35,17 @@ export function isSamePlace(a: string, b: string): boolean {
   return one !== null && two !== null ? one === two : relative(realPlace(a), realPlace(b)) === '';
 }
 
-// Whether `path` lies in `root` or is it, with every link on its way followed.
-export function isInside(root: string, path: string): boolean {
+// The way from `root` to `path` with every link followed, with /; '' for the root itself, null when it lies elsewhere.
+export function pathWithin(root: string, path: string): string | null {
+  const parts: string[] = [];
   for (let at = realPlace(path); ; at = dirname(at)) {
-    if (isSamePlace(at, root)) return true;
-    if (dirname(at) === at) return false;
+    if (isSamePlace(at, root)) return parts.join('/');
+    if (dirname(at) === at) return null;
+    parts.unshift(basename(at));
   }
 }
+
+export const isInside = (root: string, path: string): boolean => pathWithin(root, path) !== null;
 
 // The first link on the way from `root` to `path`, relative to `root`; null when there is none.
 export function linkBetween(root: string, path: string): string | null {
@@ -54,7 +61,7 @@ export function linkBetween(root: string, path: string): string | null {
 export const shownPath = (root: string, path: string): string => posixPath(relative(root, path));
 
 // A link leads somewhere that must not be written.
-export class LinkError extends Error {}
+export class LinkError extends VaultError {}
 
 // Why `files`, which a link leads out of `root`, were left as they are. It says nothing about other files.
 export function leadsOutMessage(root: string, files: readonly string[]): string {

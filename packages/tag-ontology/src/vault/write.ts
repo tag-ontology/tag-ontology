@@ -1,5 +1,6 @@
 // Writing files of the user: never half of one, never over what someone else saved, and several of them all or none.
 import { closeSync, ftruncateSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs';
+import { VaultError } from './place.ts';
 
 // The text of a file that will be written again. Another encoding would lose the characters that are not UTF-8.
 export function readText(file: string): string {
@@ -10,18 +11,18 @@ export function readText(file: string): string {
     throw new NotTextError(file);
   }
 }
-export class NotTextError extends Error {
+export class NotTextError extends VaultError {
   readonly file: string;
   constructor(file: string) { super(`${file} is not UTF-8 text; save it as UTF-8 first`); this.file = file; }
 }
 // The file was saved by something else in the meantime, so what is there now is not ours to replace.
-export class ChangedError extends Error {
+export class ChangedError extends VaultError {
   readonly file: string;
   constructor(file: string) { super(`${file} was changed by another program; look at it, then try again`); this.file = file; }
 }
 
 // The file could be written neither whole nor back, and is broken now.
-export class StuckError extends Error {
+export class StuckError extends VaultError {
   readonly file: string;
   constructor(file: string, cause: unknown) { super(cause instanceof Error ? cause.message : String(cause), { cause }); this.file = file; }
 }
@@ -97,7 +98,7 @@ export function fileWrite(file: string, before: string | Uint8Array, after: stri
 }
 
 // What a failed `writeAll` left: `stuck` are the files that could not be put back.
-export class WriteError extends Error {
+export class WriteError extends VaultError {
   readonly file: string;
   readonly stuck: readonly string[];
   constructor(file: string, stuck: readonly string[], cause: unknown) {

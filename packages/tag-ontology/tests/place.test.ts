@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
-import { hasFile, isInside, isSamePlace, isStoredPath, linkBetween, plainPath, readOverlay, realPlace, scan } from '../src/vault/index.ts';
+import { hasFile, isInside, isSamePlace, isStoredPath, linkBetween, pathWithin, plainPath, readOverlay, realPlace, scan } from '../src/vault/index.ts';
 import { DISKS, folder } from './disks.ts';
 
 for (const disk of DISKS) {
@@ -19,6 +19,7 @@ for (const disk of DISKS) {
     assert.ok(isInside(root, root) && isInside(root, join(root, 'a/deep')) && isInside(root, join(root, 'a/new/file.md')));
     assert.ok(!isInside(join(root, 'a'), join(root, 'ab')) && !isInside(join(root, 'a'), root) && !isInside(join(root, 'a'), join(root, 'a/../ab/x')));
     assert.ok(isSamePlace(join(root, 'a'), join(root, 'a/deep/..')) && !isSamePlace(join(root, 'a'), join(root, 'ab')));
+    assert.deepEqual([pathWithin(root, join(root, 'a/new/한글.md')), pathWithin(root, root), pathWithin(join(root, 'a'), join(root, 'ab'))], ['a/new/한글.md', '', null]);
     const spellings = [realpathSync.native(root), ...process.platform === 'win32' ? [root.toUpperCase(), root.toLowerCase()] : []];
     for (const other of spellings) {
       assert.ok(isSamePlace(root, other), other);

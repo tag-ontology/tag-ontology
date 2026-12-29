@@ -3,11 +3,11 @@
 import { existsSync, statSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { isRecord, isStringList } from '../core/guards.ts';
-import { isInside, isSamePlace, realPlace } from './place.ts';
+import { isInside, isSamePlace, realPlace, VaultError } from './place.ts';
 import { readText } from './write.ts';
 
 // Settings that are missing where they are needed, can't be read or are wrong.
-export class SettingsError extends Error {}
+export class SettingsError extends VaultError {}
 
 export type VaultLayout = 'tow' | 'dot' | 'legacy' | 'plain';
 export type VaultSettings = Record<typeof KEYS[number], string>;
