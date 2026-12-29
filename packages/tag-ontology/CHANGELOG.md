@@ -6,7 +6,7 @@ Changes to the `tag-ontology` package (library and CLI). The [CLI contract](http
 
 ### Fixed
 
-- **Vault settings that can't be read:** `findVault` passed over a vault whose `config.json` is not UTF-8 or is broken, and answered with the user's other vault. It now stops and names the file. The command line was not affected.
+- **Vault settings that can't be read:** `findVault` passed over a vault whose `config.json` is not UTF-8 or is broken, and answered with the user's other vault. It now stops and names the file, when that folder is known to be a vault by `"kind": "vault"` or by the dictionaries and rules beside the settings. The command line was not affected.
 
 [Full changelog](https://github.com/tag-ontology/tag-ontology/compare/tag-ontology-0.9.0...tag-ontology-0.9.1)
 
