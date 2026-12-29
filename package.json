@@ -12,6 +12,7 @@
     "build": "npm run build --workspace=tag-ontology && npm run build --workspace=@tag-ontology/ui",
     "typecheck": "npm run typecheck --workspace=tag-ontology && npm run typecheck --workspace=@tag-ontology/ui",
     "test": "npm run test --workspace=tag-ontology && npm run test --workspace=@tag-ontology/ui",
+    "test:disks": "node scripts/test-disks.mjs",
     "lint": "eslint .",
     "check:package": "npm run check:package --workspace=tag-ontology && npm run check:package --workspace=@tag-ontology/ui"
   },

@@ -33,6 +33,7 @@ npm run build
 npm run lint            # ESLint + layer boundary rules (0 errors)
 npm run typecheck       # TypeScript checks across both packages
 npm test                # Native Node unit tests across both packages
+npm run test:disks      # The file tests on USB disks and a network share made for the run
 npm run build           # Compile dist/ and copy UI styles
 npm run check:package   # Pack & verify real npm tarballs (publint + attw)
 ```

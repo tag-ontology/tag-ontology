@@ -1,10 +1,11 @@
 // The dictionary file on disk: read with the hash `apply --base` compares, and written whole in one rename (docs/decisions.md, 14).
-import { createHash, randomUUID } from 'node:crypto';
-import { readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
+import { createHash } from 'node:crypto';
+import { readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 import { DICTIONARY_LOCATIONS } from '../core/locations.ts';
 import { serialize, type RawDictionary } from '../core/dictionary.ts';
 import { issue, type Issue } from '../core/validate.ts';
+import { replaceFile } from './write.ts';
 
 export interface DictionaryFile {
   // The parsed JSON, not validated yet; undefined when the file isn't JSON, with an invalid-dictionary issue.
@@ -44,13 +45,6 @@ export function readDictionary(file: string): DictionaryFile {
 export function writeDictionary(file: string, dict: RawDictionary, options?: { eol?: '\n' | '\r\n' }): string {
   const serialized = serialize(dict);
   const text = options?.eol === '\r\n' ? serialized.replace(/\n/g, '\r\n') : serialized;
-  const temp = join(dirname(file), `.${basename(file)}.${randomUUID()}.tmp`);
-  try {
-    writeFileSync(temp, text, { flag: 'wx' });
-    renameSync(temp, file);
-  } catch (error) {
-    rmSync(temp, { force: true });
-    throw error;
-  }
+  replaceFile(file, text);
   return hashOf(text);
 }
