@@ -1,7 +1,7 @@
 // Runs the tests that touch files on more kinds of disks than the internal one: USB (exFAT, FAT32), a network share on
 // Windows, and a disk that tells a.md from A.md on macOS. They are made for the run and removed after it.
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -52,7 +52,10 @@ try {
   ({ status } = spawnSync(process.execPath, ['--conditions=source', '--test', ...tests], { cwd: home, stdio: 'inherit', env: { ...process.env, TEST_DISKS: disks.join(';') } }));
 } finally {
   for (const step of undo.reverse()) try { step(); } catch (error) { console.error(error.message); }
-  // Nothing of a disk that is still there is deleted.
-  if (readdirSync(at, { withFileTypes: true }).every(entry => entry.isFile() || !readdirSync(join(at, entry.name)).length || entry.name === 'share')) rmSync(at, { recursive: true, force: true });
+  // Nothing of a disk that is still there is deleted: its folder is then not empty.
+  try {
+    for (const entry of readdirSync(at, { withFileTypes: true })) if (entry.isFile() || entry.name === 'share') rmSync(join(at, entry.name), { recursive: true, force: true, maxRetries: 10 }); else rmdirSync(join(at, entry.name));
+    rmdirSync(at);
+  } catch (error) { console.error(`left ${at}: ${error.message}`); }
 }
 process.exitCode = status ?? 1;

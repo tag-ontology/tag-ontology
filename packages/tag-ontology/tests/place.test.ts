@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { hasFile, isInside, isSamePlace, isStoredPath, linkBetween, plainPath, readOverlay, realPlace, scan } from '../src/vault/index.ts';
@@ -9,8 +9,9 @@ for (const disk of DISKS) {
   const at = (name: string, run: (root: string, context: TestContext) => void) => {
     test(`${name} (${disk})`, context => { run(folder(context, disk), context); });
   };
+  // A junction needs no rights on Windows, but can't lead to a share; a link to a folder can.
   const link = (target: string, path: string): boolean => {
-    try { symlinkSync(target, path, 'junction'); return true; } catch { return false; }
+    try { symlinkSync(target, path, target.startsWith('\\\\') ? 'dir' : 'junction'); return lstatSync(path).isSymbolicLink(); } catch { return false; }
   };
 
   at('a path is inside its folder, by every name of the folder', root => {
@@ -33,6 +34,13 @@ for (const disk of DISKS) {
     link(join(root, 'nothing'), join(inside, 'dangles'));
     link(join(inside, 'later'), join(inside, 'waits'));
     assert.deepEqual(['leaves', 'leaves/x.json', 'dangles', 'dangles/x.json', 'stays/x.json', 'waits/x.json'].map(path => isInside(inside, join(inside, path))), [false, false, false, false, true, true]);
+    // What counts: nothing that is called inside can be written outside.
+    for (const path of ['leaves/w', 'dangles', 'stays/w']) {
+      const file = join(inside, path), called = isInside(inside, file);
+      try { writeFileSync(file, 'x'); } catch { /* Not every link can be written through. */ }
+      if (called) assert.ok(!existsSync(join(root, 'out/w')) && !existsSync(join(root, 'nothing')), path);
+      for (const made of ['out/w', 'nothing']) rmSync(join(root, made), { force: true });
+    }
     assert.equal(linkBetween(inside, join(inside, 'leaves/deep/x.json')), 'leaves');
     assert.equal(linkBetween(inside, join(inside, 'real/x.json')), null);
     link(join(inside, 'b'), join(inside, 'a'));
