@@ -84,3 +84,22 @@ test('text in another encoding is not read as text', context => {
   writeFileSync(file, Buffer.from([0xb3, 0xbb]));
   assert.throws(() => readText(file), NotTextError);
 });
+
+test('a note that is moved while it is written keeps its text', { skip: process.platform === 'win32' }, context => {
+  const root = folder(context), [a, b, moved] = ['a.md', 'b.md', 'moved.md'].map(name => join(root, name)) as [string, string, string];
+  for (const file of [a, b]) writeFileSync(file, 'old');
+  const { ftruncateSync } = fs;
+  let calls = 0;
+  broken({ ftruncateSync: (handle, length) => { ftruncateSync(handle, length); if (++calls === 2) fs.renameSync(b, moved); } }, () => {
+    assert.throws(() => { writeAll([noteWrite(a, 'old', 'new'), noteWrite(b, 'old', 'new')]); }, (error: unknown) => error instanceof WriteError && !error.stuck.length);
+  });
+  assert.deepEqual([readFileSync(a, 'utf8'), readFileSync(moved, 'utf8')], ['old', 'old']);
+});
+
+test('permissions stay, also those the system would not give a new file', { skip: process.platform === 'win32' }, context => {
+  const file = join(folder(context), 'a.json');
+  writeFileSync(file, 'x');
+  fs.chmodSync(file, 0o664);
+  replaceFile(file, 'y');
+  assert.equal(statSync(file).mode & 0o777, 0o664);
+});

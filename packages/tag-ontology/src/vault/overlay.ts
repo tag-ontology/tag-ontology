@@ -5,11 +5,11 @@ import { isRecord, isStringList } from '../core/guards.ts';
 import { issue, type Issue } from '../core/validate.ts';
 import { serialize, type RawDictionary } from '../core/dictionary.ts';
 import { cleanTags } from './frontmatter.ts';
-import { plainName, plainPath, requireInside } from './place.ts';
+import { plainName, plainPath, requireInside, VaultError } from './place.ts';
 import { fileWrite, readText, type Write } from './write.ts';
 
 // A malformed overlay file or note path inside one, which the CLI reports as wrong usage.
-export class OverlayError extends Error {}
+export class OverlayError extends VaultError {}
 
 export function readOverlay(root: string, files: readonly string[]): Map<string, string[]> {
   const overlay = new Map<string, string[]>();

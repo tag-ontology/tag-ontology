@@ -39,8 +39,9 @@ export function scan(root: string, options: ScanOptions = {}): Scan {
 
 // scan() with the text of each note, which the scan's own output leaves out.
 export function readNotes(root: string, options: ScanOptions = {}): { notes: ReadNote[]; issues: Issue[] } {
-  const patterns = (options.exclude ?? []).map(globToRegExp);
-  const matches = (path: string) => patterns.some(pattern => pattern.test(path));
+  // A folder that is left out stays out in either form of its name: what is in it can be private.
+  const patterns = [...new Set((options.exclude ?? []).flatMap(glob => [glob, glob.normalize('NFC')]))].map(globToRegExp);
+  const matches = (path: string) => patterns.some(pattern => pattern.test(path) || pattern.test(path.normalize('NFC')));
   // A note is skipped when a glob matches its path or the path of a folder above it.
   const excluded = (path: string) => path.split('/').some((_, i, parts) => matches(parts.slice(0, i + 1).join('/')));
   const found = new Set<string>();

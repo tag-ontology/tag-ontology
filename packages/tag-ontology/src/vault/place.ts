@@ -1,21 +1,34 @@
 // Where a path leads, on any disk: links, other spellings of a folder, and names that a disk writes in another form.
 import { existsSync, lstatSync, readdirSync, readlinkSync, realpathSync, statSync } from 'node:fs';
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, normalize, parse, relative, resolve, sep } from 'node:path';
 
 // What stops this package from reading or writing the user's files; its subclasses say what.
 export class VaultError extends Error {}
 
 // The path without links, also when its end, or what a link leads to, does not exist yet. It keeps the drive or share it
-// was given by: on Windows the native name would turn Z: into the server's path.
-export function realPlace(path: string, links = 40): string {
-  const full = resolve(path);
-  try { return realpathSync(full); } catch { /* Something on the way is missing. */ }
-  const folder = dirname(full);
-  if (folder === full) return full;
-  const at = join(realPlace(folder, links), basename(full));
-  let target: string;
-  try { target = readlinkSync(at); } catch { return at; }
-  return links > 0 ? realPlace(resolve(dirname(at), target), links - 1) : at;
+// was given by: on Windows the native name would turn Z: into the server's path. Node's own realpathSync is not used: it
+// takes the .. of a link's target as text, where the system first follows the link before it.
+export function realPlace(path: string): string {
+  const full = resolve(path), split = (text: string): string[] => text.split(process.platform === 'win32' ? /[\\/]/ : '/').filter(part => part && part !== '.');
+  let at = parse(full).root, links = 0;
+  const left = split(full.slice(at.length));
+  while (left.length) {
+    const part = left.shift()!, next = join(at, part);
+    if (part === '..') { at = dirname(at); continue; }
+    let target: string | undefined;
+    try { target = readlinkSync(next); } catch { /* A file, a folder, or nothing. */ }
+    if (target === undefined) { at = next; continue; }
+    // A circle leads nowhere, and nothing can be opened by it.
+    if (++links > 100) return full;
+    // Windows takes .. as text, also here.
+    if (process.platform === 'win32') target = normalize(target);
+    if (isAbsolute(target)) { at = parse(target).root; target = target.slice(at.length); }
+    left.unshift(...split(target));
+  }
+  // The system has the last word about what is there.
+  const [found, wanted] = [idOf(at), idOf(full)];
+  if (wanted !== null && found !== wanted) try { return realpathSync.native(full); } catch { /* It is gone. */ }
+  return at;
 }
 
 // The number the disk has for a file or folder. It is the same by every name (d: and D:, RUNNER~1, Z: and \\server\share).

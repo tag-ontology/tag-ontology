@@ -49,6 +49,30 @@ for (const disk of DISKS) {
     assert.equal(typeof realPlace(join(inside, 'a/x')), 'string', 'a circle of links ends');
   });
 
+  at('.. after a link leaves the folder that the link leads to', (root, context) => {
+    for (const name of ['user/deep', 'user/conf', 'p/conf']) mkdirSync(join(root, name), { recursive: true });
+    const p = join(root, 'p');
+    try { symlinkSync('../user/deep', join(p, 'x')); symlinkSync('x/../conf', join(p, 'tow')); symlinkSync('x/../new', join(p, 'later')); } catch { context.skip('this disk has no such links'); return; }
+    // The system decides: what is written by the link lands in one of the two folders.
+    writeFileSync(join(p, 'tow/w'), '');
+    const lands = existsSync(join(p, 'conf/w'));
+    assert.notEqual(lands, existsSync(join(root, 'user/conf/w')));
+    assert.equal(isInside(p, join(p, 'tow')), lands);
+    assert.equal(isInside(p, join(p, 'tow/w')), lands);
+    try { writeFileSync(join(p, 'later'), ''); } catch { return; }
+    const here = existsSync(join(p, 'new'));
+    for (const made of [join(p, 'new'), join(root, 'user/new')]) rmSync(made, { force: true });
+    assert.equal(isInside(p, join(p, 'later')), here);
+  });
+
+  at('a folder that is left out stays out, in either form of its name', root => {
+    for (const stored of ['개인', '비밀'.normalize('NFD')]) { mkdirSync(join(root, stored)); writeFileSync(join(root, stored, 'a.md'), ''); }
+    for (const form of ['NFC', 'NFD'] as const) {
+      assert.deepEqual(scan(root, { exclude: ['개인'.normalize(form), '비밀'.normalize(form)] }).notes, []);
+    }
+    assert.deepEqual(scan(root, { exclude: readdirSync(root) }).notes, []);
+  });
+
   at('a Korean name is one name, composed or not', root => {
     const composed = '문서/한글 노트.md', loose = composed.normalize('NFD');
     mkdirSync(join(root, '문서'));

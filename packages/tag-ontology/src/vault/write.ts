@@ -1,5 +1,6 @@
 // Writing files of the user: never half of one, never over what someone else saved, and several of them all or none.
-import { closeSync, ftruncateSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs';
+import { chmodSync, closeSync, ftruncateSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import { VaultError } from './place.ts';
 
 // The text of a file that will be written again. Another encoding would lose the characters that are not UTF-8.
@@ -31,9 +32,11 @@ let counter = 0;
 // Through a new file that takes the place of the old one, so that a reader never sees half of it. A link is replaced, not
 // followed: one that came with a project could lead to any file of the user. A file others can't read stays that way.
 export function replaceFile(file: string, content: string | Uint8Array): void {
-  const temporary = `${file}.${process.pid}-${counter++}.tmp`, mode = statSync(file, { throwIfNoEntry: false })?.mode;
+  // Hidden, so that Obsidian doesn't show it.
+  const temporary = join(dirname(file), `.${basename(file)}.${process.pid}-${counter++}.tmp`), mode = statSync(file, { throwIfNoEntry: false })?.mode;
   try {
     writeFileSync(temporary, content, { flag: 'wx', ...mode === undefined ? {} : { mode } });
+    if (mode !== undefined) chmodSync(temporary, mode);
     renameSync(temporary, file);
   } catch (error) {
     rmSync(temporary, { force: true });
@@ -71,7 +74,13 @@ function overwrite(file: string, before: Uint8Array, after: Uint8Array): void {
       try { put(before); } catch { throw new StuckError(file, error); }
       throw error;
     }
-    if (!now().equals(after)) throw new ChangedError(file);
+    let found: Buffer;
+    try { found = now(); } catch {
+      // It was moved or deleted meanwhile. This still holds it, by whatever name, and leaves it as it was.
+      put(before);
+      throw new ChangedError(file);
+    }
+    if (!found.equals(after)) throw new ChangedError(file);
   } finally {
     closeSync(handle);
   }
