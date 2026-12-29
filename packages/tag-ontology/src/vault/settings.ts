@@ -64,21 +64,32 @@ export function vaultLayout(folder: string): VaultLayout {
   }
 }
 
-// Throws when `folder` has settings of a vault that can't be read. Going on to another vault, or with the default folders,
-// would write to the wrong place and search notes that the user left out. A vault in tow/ no longer uses .tow/, and in a
-// project a folder tow/ is something else.
+// What only a vault has beside its settings. A project has a tag dictionary and tags.md in .tow/ too.
+const VAULT_FILES = {
+  tow: ['tag-dictionary.json', 'tags.md', 'category-dictionary.json', 'categories.md'],
+  '.tow': ['category-dictionary.json', 'categories.md'],
+} as const;
+
+// Throws when `folder` is a vault whose settings can't be read. Going on to another vault, or with the default folders,
+// would write to the wrong place and search notes that the user left out. Anything else named tow stops nobody, and a vault
+// in tow/ no longer uses .tow/.
 function requireReadable(folder: string): void {
-  if (kindOf(join(folder, 'tow')) === 'vault' || isProject(folder)) return;
-  for (const name of ['tow/config.json', '.tow/config.json']) {
-    const file = join(folder, name);
+  if (kindOf(join(folder, 'tow')) === 'vault') return;
+  for (const [name, files] of Object.entries(VAULT_FILES)) {
+    const file = join(folder, name, 'config.json');
     let text = '';
     try {
       text = readFileSync(file, 'utf8');
       JSON.parse(text);
     } catch (error) {
-      // A link that leads nowhere counts: its disk can be unplugged.
-      if (lstatSync(file, { throwIfNoEntry: false })?.isDirectory() !== false || name === '.tow/config.json' && !/"kind"\s*:\s*"vault"/.test(text)) continue;
-      throw new SettingsError(`${file} is there but can't be read as the settings of a vault: ${messageOf(error)}; correct it first`, { cause: error });
+      const code = error instanceof Error && 'code' in error ? error.code : '';
+      // No such file. A link that leads nowhere is one, since its disk can be unplugged.
+      if (code === 'ENOTDIR' || code === 'EISDIR' || code === 'ENOENT' && !lstatSync(file, { throwIfNoEntry: false })) continue;
+      // What a closed folder holds can't be known.
+      const closed = (code === 'EACCES' || code === 'EPERM') && !existsSync(file);
+      if (!closed && !/"kind"\s*:\s*"vault"/.test(text) && !files.some(item => existsSync(join(folder, name, item)))) continue;
+      const why = text.startsWith('\ufeff') ? 'it starts with a byte order mark (BOM); save it as UTF-8 without one' : `${messageOf(error)}; correct it first`;
+      throw new SettingsError(`${file} is there but can't be read as the settings of a vault: ${why}`, { cause: error });
     }
   }
 }

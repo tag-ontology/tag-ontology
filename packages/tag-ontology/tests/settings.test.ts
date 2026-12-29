@@ -76,6 +76,13 @@ test('settings that can not be read never lead to another vault', t => {
   assert.equal(find(moved)?.root, moved);
   assert.equal(find(broken('tool', { '.tow/config.json': { kind: 'project' }, 'tow/config.json': '{' }))?.root, other);
   assert.equal(find(broken('directory', { 'tow/config.json/x': '' }))?.root, other);
+  // Something else named tow, in the folder or above it, such as the launcher ~/.local/bin/tow.
+  for (const files of [{ tow: 'a script' }, { '.tow': 'a file' }, { 'tow/config.json': '{ // of another tool\n}' }]) assert.equal(find(broken(String(Math.random()), files))?.root, other);
+  // A vault shows by its other files when its settings say nothing, also when it is a project too.
+  for (const files of [
+    { 'tow/config.json': '', 'tow/tags.md': '' }, { '.tow/config.json': '', '.tow/categories.md': '' },
+    { 'tow/config.json': '', 'tow/tag-dictionary.json': '{}', '.tow/config.json': { kind: 'project' } }, { 'tow/config.json': '\ufeff{"kind": "vault"}' },
+  ]) assert.throws(() => find(broken(String(Math.random()), files)), SettingsError, JSON.stringify(files));
   if (process.platform !== 'win32') {
     const unplugged = broken('unplugged', { 'tow/tags.md': '' });
     symlinkSync(join(at, 'gone.json'), join(unplugged, 'tow/config.json'));
