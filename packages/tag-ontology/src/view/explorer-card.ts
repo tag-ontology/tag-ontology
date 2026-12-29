@@ -30,16 +30,16 @@ export function cardImage(card: Card, theme: CardTheme, measure: (text: string, 
   const { width } = card, height = cardHeight(card.rows.length), back = card.stacked ? 8 : 0;
   const w = width - back, h = height - back;
   const box = (dx: number, dy: number, opacity?: number) =>
-    `<rect x="${1 + dx}" y="${1 + dy}" width="${w - 2}" height="${h - 2}" rx="5" fill="${theme.card}" stroke="${theme.border}"${opacity === undefined ? '' : ` opacity="${opacity}"`}/>`;
+    `<rect x="${1 + dx}" y="${1 + dy}" width="${w - 2}" height="${h - 2}" rx="5" fill="${esc(theme.card)}" stroke="${esc(theme.border)}"${opacity === undefined ? '' : ` opacity="${opacity}"`}/>`;
   const text = (x: number, y: number, px: number, bold: boolean, fill: string, value: string, max: number, end = false) =>
-    `<text x="${x}" y="${y}" font-size="${px}"${bold ? ' font-weight="600"' : ''} fill="${fill}"${end ? ' text-anchor="end"' : ''}>${esc(fit(value, max, t => measure(t, px, bold)))}</text>`;
+    `<text x="${x}" y="${y}" font-size="${px}"${bold ? ' font-weight="600"' : ''} fill="${esc(fill)}"${end ? ' text-anchor="end"' : ''}>${esc(fit(value, max, t => measure(t, px, bold)))}</text>`;
   const parts = [
     card.stacked ? box(8, 8, 0.5) + box(4, 4, 0.8) : '', box(0, 0),
-    `<rect x="10" y="10" width="32" height="32" rx="5" fill="${card.color}"/>`,
+    `<rect x="10" y="10" width="32" height="32" rx="5" fill="${esc(card.color)}"/>`,
     `<g transform="translate(14 14)">${ICONS[card.icon]}</g>`,
     text(52, 24, 13, true, theme.title, card.title, w - 64),
     text(52, 39, 11, false, theme.sub, card.sub, w - 64),
-    card.rows.length ? `<line x1="1" x2="${w - 1}" y1="52" y2="52" stroke="${theme.divider}"/>` : '',
+    card.rows.length ? `<line x1="1" x2="${w - 1}" y1="52" y2="52" stroke="${esc(theme.divider)}"/>` : '',
     // Values are short (counts, dates), so a label takes whatever room its value leaves.
     ...card.rows.map(([label, value], i) => {
       const shown = fit(value, w / 2 - 12, t => measure(t, 11, false));

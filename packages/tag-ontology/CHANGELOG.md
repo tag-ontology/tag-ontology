@@ -2,6 +2,31 @@
 
 Changes to the `tag-ontology` package (library and CLI). The [CLI contract](https://github.com/tag-ontology/tag-ontology/blob/main/docs/cli.md) defines every command, field and exit code.
 
+## 0.10.0 — 2026-12-29
+
+### Breaking Changes
+
+- Removed unused `tag-ontology/view` exports `focusIds` / `FocusScope` (use `focusIdsForMode`), `focusLinkTone` (use `linkTone`), and `plural` (use `tPlural`). `TOW_DICTIONARY` and `linkStyle2D` are kept for editor compatibility.
+- `planOverlayRename` now rejects symlinked overlay files (`.tow/documents*.json`) with `LinkError` instead of reading through the symlink and replacing it, preventing external file contents from being copied into the project.
+
+### Added
+
+- **Indexed link resolution (`tag-ontology/vault`):** `createLinkResolver(paths)` pre-indexes vault paths by exact path, NFC form, and folded basename for fast repeated Obsidian wikilink resolution with NFC fallback.
+- **Shared sidebar view-model (`tag-ontology/view`):** Added `sidebar-model.ts` exporting NFC-aware history helpers (`INITIAL_HISTORY`, `currentView`, `goView`, `stepHistory`, `renameTagInHistory`, `dropTagFromHistory`), graph-sync helpers (`ancestorsToExpand`, `toggleExpandedList`, `pruneExpanded`, `coerceLayout`), sidebar suggestions/grouping (`searchSuggestions`, `nameSuggestions`, `pickerSuggestions`, `letterGroups`, `ListKey`), form helpers (`nameProblem`, `unsavedChanges`, `deleteLines`), and `fitInsets`.
+
+### Changed & Performance
+
+- **Inverted search indexing:** `DocumentSearch` caches per-note metadata and folded text and uses lazy inverted `TokenIndex` posting lists for `about`, `body`, and `tag` BM25 scoring and quoted-phrase candidate narrowing, preserving exact ranking scores.
+- **Descendant caching:** `usage` and `computeTagWeights` cache subtree descendants and pre-fold tag pools to avoid repeated graph walks.
+- **GitHub Actions pinning:** CI and package publish workflows pin `actions/checkout` and `actions/setup-node` to full commit SHAs (`# v7`).
+
+### Fixed
+
+- **Path, symlink, and settings safety:** `parseVaultSettings` rejects `\` and Windows drive prefixes (`C:`); `isValidDictionaryPath` checks `configDir` and `.git` case-insensitively; `pathWithin`/`isInside` fail closed on circular symlinks (while `realPlace` still returns a string); `requireInside` compares roots with `isSamePlace`; `planOverlayRename` rejects symlinked overlay files and `overlayIssues` refuses symlinks leading outside the root (or dangling/looping); `replaceFile` reads permissions with `lstatSync` (never copying a symlink target's mode), `overwrite` rejects symlinks, and restores moved/deleted notes inside `StuckError`; CLI `plan`/`apply` validate `changesFile` and relative/default `dictionary` via `isInside`, and `readPaths` enforces vault boundary and symlink checks; `globToRegExp` collapses repeated `**`/`**/` segments to prevent catastrophic backtracking; `cardImage` escapes SVG color/stroke attributes.
+- **NFC and prototype guards:** Normalized comparisons via `fold()` in `core/dictionary.ts`, `core/search.ts` property lookups, `view/layer.ts`, `view/vault-data.ts`, `view/filter3d.ts`, `view/palettes.ts`, and `view/settings.ts`. Guarded `__proto__` and `Object.hasOwn` in `vaultData`, `palettes`, and `node-sizing`. Fixed `scan` to check `wanted === '..' || wanted.startsWith('../')` and use `statSync(root)` so symlinked roots scan cleanly.
+
+[Full changelog](https://github.com/tag-ontology/tag-ontology/compare/tag-ontology-0.9.2...tag-ontology-0.10.0)
+
 ## 0.9.2 — 2026-12-29
 
 ### Fixed

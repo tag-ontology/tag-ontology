@@ -22,6 +22,7 @@ export * from './graph2d-model.ts';
 export * from './graph3d-model.ts';
 export * from './mindmap-model.ts';
 export * from './explorer-model.ts';
+export * from './sidebar-model.ts';
 export { findBodyTagSpans, type BodyTagSpan } from '../core/body.ts';
 export { rewriteNoteTag, type NoteTagRewriteResult } from '../core/rewrite.ts';
 export type { EdgeKind } from './layer.ts';

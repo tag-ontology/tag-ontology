@@ -63,6 +63,12 @@ export function usage(dictionary: unknown, notes: Note[], inScope: (path: string
   const included = notes.filter(note => isIncludedNote(note.path));
   const scoped = included.filter(note => inScope(note.path));
   const unregistered = new Map<string, Set<string>>();
+  const descendantsCache = new Map<string, Set<string>>();
+  const descendantsOf = (tag: string): Set<string> => {
+    let cached = descendantsCache.get(tag);
+    if (!cached) descendantsCache.set(tag, cached = model.descendants(tag));
+    return cached;
+  };
   const nonCanonical: NonCanonical[] = [], redundant: Redundant[] = [];
   for (const note of scoped) {
     // Dictionary tags on the note, by their dictionary name. An alias is not one: Obsidian doesn't find the note under the tag.
@@ -78,20 +84,23 @@ export function usage(dictionary: unknown, notes: Note[], inScope: (path: string
       const entry = model.entries.get(tag);
       // A facet such as a language is context and goes along with narrower tags; the note's own concept may too.
       if (!entry || entry.facet || [tag, ...entry.aliases].some(name => concepts.has(concept(name)))) continue;
-      const narrower = [...model.descendants(tag)].filter(item => tagged.has(item)).sort();
+      const narrower = [...descendantsOf(tag)].filter(item => tagged.has(item)).sort();
       if (narrower.length) redundant.push({ path: note.path, tag, narrower });
     }
   }
 
   const used = new Set(included.flatMap(note => note.tags.map(fold)));
-  const pool = [...model.entries.keys(), ...unregistered.keys()];
+  const pool = [...model.entries.keys(), ...unregistered.keys()].map(raw => ({ raw, key: fold(raw) }));
   return {
     scanned: scoped.length,
-    unregistered: [...unregistered].sort(([a], [b]) => compare(a, b)).map(([tag, paths]) => ({
-      tag,
-      notes: [...paths].sort(),
-      similar: pool.filter(other => other !== tag && similar(fold(other), fold(tag))).sort(),
-    })),
+    unregistered: [...unregistered].sort(([a], [b]) => compare(a, b)).map(([tag, paths]) => {
+      const key = fold(tag);
+      return {
+        tag,
+        notes: [...paths].sort(),
+        similar: pool.filter(other => other.raw !== tag && similar(other.key, key)).map(other => other.raw).sort(),
+      };
+    }),
     nonCanonical: nonCanonical.sort(byPathAndTag),
     // A tag with narrower tags groups them and is fine without notes of its own.
     unused: [...model.entries.keys()].filter(tag => !used.has(fold(tag)) && !model.children.get(tag)?.length),

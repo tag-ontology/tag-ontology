@@ -81,3 +81,19 @@ test('removeOrphans drops degree-0 non-tag nodes while preserving incoming-linke
   const filtered = removeOrphans(data);
   assert.deepEqual(Object.keys(filtered.nodes).sort(), ['#empty-tag', '#root', 'helper.md', 'linked.md']);
 });
+
+test('matches NFC and NFD Hangul queries, paths, files, and tags', () => {
+  const nfd = '문서/한글노트.md'.normalize('NFD');
+  const nfdTag = '#한글'.normalize('NFD');
+  const data: NativeData = {
+    nodes: {
+      [nfd]: { type: '', links: { [nfdTag]: true } },
+      [nfdTag]: { type: 'tag', links: {} },
+    },
+    numLinks: 0,
+  };
+  assert.deepEqual(Object.keys(applySearchFilter(data, 'tag:한글').nodes).sort(), [nfdTag, nfd]);
+  assert.deepEqual(Object.keys(applySearchFilter(data, 'file:한글노트').nodes).sort(), [nfdTag, nfd]);
+  assert.deepEqual(Object.keys(applySearchFilter(data, 'path:문서').nodes).sort(), [nfdTag, nfd]);
+  assert.deepEqual(Object.keys(applySearchFilter(data, '한글'.normalize('NFC')).nodes).sort(), [nfdTag, nfd]);
+});

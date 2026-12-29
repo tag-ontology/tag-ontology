@@ -59,3 +59,17 @@ test('handles Object.prototype key names and ignores __proto__ in unresolved and
   assert.equal(Object.hasOwn(nodes, '__proto__'), false);
   assert.deepEqual(nodes['A.md']!.links, { valueOf: true, constructor: true, toString: true });
 });
+
+test('folds NFD and NFC tags into one node and skips __proto__ note paths and links', () => {
+  const nfd = '한글'.normalize('NFD');
+  const { nodes } = vaultData([
+    { path: 'A.md', tags: ['한글'], links: ['__proto__'] },
+    { path: 'B.md', tags: [nfd], links: [] },
+    { path: '__proto__', tags: ['bad'], links: ['A.md'] },
+  ]);
+  assert.deepEqual(Object.keys(nodes).filter(id => nodes[id]!.type === 'tag'), ['#한글']);
+  assert.deepEqual(nodes['A.md']!.links, { '#한글': true });
+  assert.deepEqual(nodes['B.md']!.links, { '#한글': true });
+  assert.equal(Object.hasOwn(nodes, '__proto__'), false);
+  assert.equal(Object.hasOwn(nodes, '#bad'), false);
+});

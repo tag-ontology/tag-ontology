@@ -52,3 +52,12 @@ test('a row label takes the room its value leaves', () => {
   const svg = svgOf(cardImage(card({ rows: [['Including descendants', '6']] }), theme, measure).uri);
   assert.ok(svg.includes('>Including descendants<'));
 });
+
+test('escapes SVG color and stroke attributes', () => {
+  const hostileTheme: CardTheme = { ...theme, card: '" onclick="x', border: 'red" a="', title: 'blue"', sub: 'g"', row: 'r"', divider: 'd"' };
+  const svg = svgOf(cardImage(card({ color: 'teal" onload="y' }), hostileTheme, measure).uri);
+  assert.ok(!svg.includes('onclick="x'));
+  assert.ok(!svg.includes('onload="y'));
+  assert.ok(svg.includes('fill="teal&quot; onload=&quot;y"'));
+  assert.ok(svg.includes('stroke="d&quot;"'));
+});

@@ -3,7 +3,7 @@ import fs, { lstatSync, readdirSync, readFileSync, statSync, symlinkSync, writeF
 import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
 import test from 'node:test';
-import { ChangedError, createFile, fileWrite, NotTextError, noteWrite, readText, replaceFile, writeAll, WriteError } from '../src/vault/index.ts';
+import { ChangedError, createFile, fileWrite, LinkError, NotTextError, noteWrite, readText, replaceFile, StuckError, writeAll, WriteError } from '../src/vault/index.ts';
 import { DISKS, folder } from './disks.ts';
 
 // Runs with some functions of node:fs replaced.
@@ -67,7 +67,7 @@ test('a full disk leaves every file as it was, and names one it could not put ba
   });
 });
 
-test('a link is replaced by the file, and what it led to stays', { skip: process.platform === 'win32' }, context => {
+test('a link is replaced by the file without copying its target mode, and overwrite rejects symlinks', { skip: process.platform === 'win32' }, context => {
   const root = folder(context), target = join(root, 'target'), link = join(root, 'link');
   writeFileSync(target, 'x', { mode: 0o600 });
   symlinkSync(target, link);
@@ -75,6 +75,11 @@ test('a link is replaced by the file, and what it led to stays', { skip: process
   assert.deepEqual([readFileSync(target, 'utf8'), readFileSync(link, 'utf8'), lstatSync(link).isSymbolicLink()], ['x', 'y', false]);
   replaceFile(target, 'z');
   assert.equal(statSync(target).mode & 0o777, 0o600);
+
+  const noteLink = join(root, 'note-link.md');
+  symlinkSync(target, noteLink);
+  assert.throws(() => { writeAll([noteWrite(noteLink, 'z', 'evil')]); }, (error: unknown) => error instanceof WriteError && error.cause instanceof LinkError);
+  assert.equal(readFileSync(target, 'utf8'), 'z');
 });
 
 test('text in another encoding is not read as text', context => {
@@ -88,12 +93,27 @@ test('text in another encoding is not read as text', context => {
 test('a note that is moved while it is written keeps its text', { skip: process.platform === 'win32' }, context => {
   const root = folder(context), [a, b, moved] = ['a.md', 'b.md', 'moved.md'].map(name => join(root, name)) as [string, string, string];
   for (const file of [a, b]) writeFileSync(file, 'old');
-  const { ftruncateSync } = fs;
+  const { ftruncateSync, writeSync } = fs;
   let calls = 0;
   broken({ ftruncateSync: (handle, length) => { ftruncateSync(handle, length); if (++calls === 2) fs.renameSync(b, moved); } }, () => {
     assert.throws(() => { writeAll([noteWrite(a, 'old', 'new'), noteWrite(b, 'old', 'new')]); }, (error: unknown) => error instanceof WriteError && !error.stuck.length);
   });
   assert.deepEqual([readFileSync(a, 'utf8'), readFileSync(moved, 'utf8')], ['old', 'old']);
+
+  // Restore failure after move surfaces as StuckError so writeAll reports the file in stuck.
+  writeFileSync(a, 'old');
+  writeFileSync(b, 'old');
+  calls = 0;
+  let writes = 0;
+  broken({
+    ftruncateSync: (handle, length) => { ftruncateSync(handle, length); if (++calls === 2) fs.renameSync(b, join(root, 'moved2.md')); },
+    writeSync: ((handle: number, buffer: Uint8Array, at: number, length: number, position: number) => {
+      if (++writes === 3) throw new Error('EIO');
+      return writeSync(handle, buffer, at, length, position);
+    }) as typeof writeSync,
+  }, () => {
+    assert.throws(() => { writeAll([noteWrite(a, 'old', 'new'), noteWrite(b, 'old', 'new')]); }, (error: unknown) => error instanceof WriteError && error.cause instanceof StuckError && error.stuck.includes(b));
+  });
 });
 
 test('permissions stay, also those the system would not give a new file', { skip: process.platform === 'win32' }, context => {

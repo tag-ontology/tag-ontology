@@ -67,3 +67,15 @@ test('symbolic links are not followed', t => {
     assert.throws(() => scan(dir, { paths: [given] }), (error: unknown) => error instanceof PathError && /symbolic link/.test(error.message), given);
   }
 });
+
+test('scan follows a symlinked root and allows names starting with ..', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'tag-ontology-scan-root-'));
+  t.after(() => { rmSync(dir, { recursive: true, force: true }); });
+  const realRoot = join(dir, 'vault');
+  cpSync(root, realRoot, { recursive: true });
+  const rootLink = join(dir, 'vault-link');
+  symlinkSync(realRoot, rootLink);
+  assert.deepEqual(paths(scan(rootLink)), paths(scan(realRoot)));
+  // A missing path named "..notes.md" stays inside the root (not rejected as "outside").
+  assert.throws(() => scan(realRoot, { paths: ['..notes.md'] }), (error: unknown) => error instanceof PathError && /doesn't exist/.test(error.message));
+});

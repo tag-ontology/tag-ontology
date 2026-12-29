@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { OverlayError, overlayIssues, planOverlayRename, readOverlay } from '../src/vault/index.ts';
+import { LinkError, OverlayError, overlayIssues, planOverlayRename, readOverlay } from '../src/vault/index.ts';
 
 function tempRoot(t: { after: (fn: () => void) => void }): string {
   const root = mkdtempSync(join(tmpdir(), 'tag-ontology-overlay-'));
@@ -72,4 +72,26 @@ test('planOverlayRename skips unchanged entries on case-only renames and folds N
 
   const nfdRes = planOverlayRename(root, '한글', '국문');
   assert.deepEqual(nfdRes.paths, ['docs/nfd.md']);
+});
+
+test('overlayIssues rejects escaping symlink segments and planOverlayRename rejects symlinked overlay files', { skip: process.platform === 'win32' }, t => {
+  const root = tempRoot(t);
+  const outside = tempRoot(t);
+  mkdirSync(join(root, 'docs'));
+  mkdirSync(join(root, '.tow'));
+  const target = join(outside, 'secret.md');
+  writeFileSync(target, 'secret');
+  symlinkSync(target, join(root, 'docs/escape.md'));
+  symlinkSync(outside, join(root, 'docs/ext'));
+  const overlay = new Map<string, string[]>([['docs/escape.md', ['rag']], ['docs/ext/secret.md', ['rag']]]);
+  assert.deepEqual(overlayIssues(root, overlay, new Set()).map(i => i.path), ['docs/escape.md', 'docs/ext/secret.md']);
+
+  const backing = join(root, 'backing.json');
+  writeFileSync(backing, JSON.stringify({ 'real.md': { tags: ['rag'] } }));
+  symlinkSync(backing, join(root, '.tow/documents.json'));
+  assert.throws(() => planOverlayRename(root, 'rag', 'ai'), LinkError);
+
+  const fileAsDotTow = tempRoot(t);
+  writeFileSync(join(fileAsDotTow, '.tow'), 'script');
+  assert.deepEqual(planOverlayRename(fileAsDotTow, 'rag', 'ai'), { paths: [], writes: [] });
 });

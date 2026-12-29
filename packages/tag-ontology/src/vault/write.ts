@@ -1,7 +1,7 @@
 // Writing files of the user: never half of one, never over what someone else saved, and several of them all or none.
-import { chmodSync, closeSync, ftruncateSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs';
+import { chmodSync, closeSync, ftruncateSync, lstatSync, openSync, readFileSync, renameSync, rmSync, writeFileSync, writeSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
-import { VaultError } from './place.ts';
+import { LinkError, VaultError } from './place.ts';
 
 // The text of a file that will be written again. Another encoding would lose the characters that are not UTF-8.
 export function readText(file: string): string {
@@ -32,8 +32,10 @@ let counter = 0;
 // Through a new file that takes the place of the old one, so that a reader never sees half of it. A link is replaced, not
 // followed: one that came with a project could lead to any file of the user. A file others can't read stays that way.
 export function replaceFile(file: string, content: string | Uint8Array): void {
-  // Hidden, so that Obsidian doesn't show it.
-  const temporary = join(dirname(file), `.${basename(file)}.${process.pid}-${counter++}.tmp`), mode = statSync(file, { throwIfNoEntry: false })?.mode;
+  // Hidden, so that Obsidian doesn't show it. Use lstatSync so a symlink does not pass on its target's permissions.
+  const temporary = join(dirname(file), `.${basename(file)}.${process.pid}-${counter++}.tmp`);
+  const existing = lstatSync(file, { throwIfNoEntry: false });
+  const mode = existing && !existing.isSymbolicLink() ? existing.mode : undefined;
   try {
     writeFileSync(temporary, content, { flag: 'wx', ...mode === undefined ? {} : { mode } });
     // Some USB and network disks refuse this, and have no permissions to keep.
@@ -61,6 +63,9 @@ export function createFile(file: string, content: string | Uint8Array): void {
 // Written in place, for notes: Obsidian shows and sorts by the date that a file was made. When it can't be written whole,
 // the old content is put back before this throws.
 function overwrite(file: string, before: Uint8Array, after: Uint8Array): void {
+  if (lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink()) {
+    throw new LinkError(`Nothing was written: ${file} is a symbolic link. Replace the link with a file of its own.`);
+  }
   const handle = openSync(file, 'r+');
   const put = (content: Uint8Array) => {
     for (let at = 0; at < content.length;) at += writeSync(handle, content, at, content.length - at, at);
@@ -78,7 +83,7 @@ function overwrite(file: string, before: Uint8Array, after: Uint8Array): void {
     let found: Buffer;
     try { found = now(); } catch {
       // It was moved or deleted meanwhile. This still holds it, by whatever name, and leaves it as it was.
-      put(before);
+      try { put(before); } catch (error) { throw new StuckError(file, error); }
       throw new ChangedError(file);
     }
     if (!found.equals(after)) throw new ChangedError(file);

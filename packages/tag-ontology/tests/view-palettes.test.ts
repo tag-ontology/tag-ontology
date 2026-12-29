@@ -99,6 +99,11 @@ test('palette validation exposes machine-readable error codes and paletteGroups 
   assert.throws(() => savePalette(initial, '   '), (error: unknown) => error instanceof PaletteValidationError && error.code === 'invalid-name');
   const saved = { ...initial, ...savePalette(initial, 'My Custom') };
   assert.throws(() => savePalette(saved, 'my custom'), (error: unknown) => error instanceof PaletteValidationError && error.code === 'duplicate-name');
+  const nfdSaved = { ...initial, ...savePalette(initial, '한글'.normalize('NFD')) };
+  assert.throws(() => savePalette(nfdSaved, '한글'), (error: unknown) => error instanceof PaletteValidationError && error.code === 'duplicate-name');
+  assert.equal(editPalette(initial, ['#123456']).workingPaletteSource, 'Default');
+  const protoKey = { ...initial, hierarchyPalettePreset: 'toString' };
+  assert.equal(editPalette(protoKey, ['#123456']).workingPaletteSource, 'Palette');
 
   const edited = { ...saved, ...editPalette(saved, ['#123456']) };
   try {

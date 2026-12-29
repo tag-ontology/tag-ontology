@@ -31,8 +31,8 @@ test('settings are checked, and join the defaults of the layout', t => {
   assert.throws(() => readVaultSettings(write(join(at, 'd'), { 'tow/config.json': { kind: 'vault', nope: 'x' } })), { message: 'tow/config.json: unknown keys: nope' });
   assert.deepEqual(parseVaultSettings({}), VAULT_DEFAULTS);
   for (const [raw, message] of [
-    [[], /JSON object/], [{ kind: 'project' }, /kind: must be/], [{ inbox: '' }, /inbox: must be a non-empty string/], [{ inbox: 'a/b' }, /single folder name/], [{ inbox: '..' }, /single folder name/], [{ scope: 'all' }, /para, vault/],
-    [{ tagDictionary: 'x/' }, /trailing/], [{ tagDictionary: '../x' }, /without '\.\.'/], [{ attachments: '/x' }, /vault-relative/], [{ dailyNotes: './' }, /vault-relative/],
+    [[], /JSON object/], [{ kind: 'project' }, /kind: must be/], [{ inbox: '' }, /inbox: must be a non-empty string/], [{ inbox: 'a/b' }, /single folder name/], [{ inbox: 'a\\b' }, /single folder name/], [{ inbox: 'C:tmp' }, /single folder name/], [{ inbox: '..' }, /single folder name/], [{ scope: 'all' }, /para, vault/],
+    [{ tagDictionary: 'x/' }, /trailing/], [{ tagDictionary: '../x' }, /without '\.\.'/], [{ tagDictionary: 'a\\b.json' }, /vault-relative/], [{ tagDictionary: 'C:/x.json' }, /vault-relative/], [{ attachments: '/x' }, /vault-relative/], [{ dailyNotes: './' }, /vault-relative/],
   ] as const) assert.throws(() => parseVaultSettings(raw), (error: unknown) => error instanceof SettingsError && message.test(error.message), JSON.stringify(raw));
 });
 

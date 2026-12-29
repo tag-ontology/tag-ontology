@@ -191,3 +191,9 @@ test('a tag can be renamed to or added as __proto__ without losing it', () => {
   assert.ok(serialize(renamed).includes('"__proto__": {"description": ""}'));
   assert.ok(Object.hasOwn(apply(raw, { kind: 'add', draft: { ...emptyDraft(), name: '__proto__' } }), '__proto__'));
 });
+
+test('nameError and conflicts compare tag names across NFC and NFD forms', () => {
+  const withNfd: RawDictionary = { ...raw, ['한글'.normalize('NFD')]: { description: '' } };
+  assert.match(nameError('한글', withNfd) ?? '', /already in the dictionary/);
+  assert.deepEqual(conflicts(raw, withNfd, { kind: 'add', draft: { ...emptyDraft(), name: '한글' } }), ['한글']);
+});

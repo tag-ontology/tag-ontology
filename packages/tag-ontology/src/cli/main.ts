@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, statSync } from 'node:fs';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { Ontology, type Suggestion } from '../core/ontology.ts';
 import { planChanges } from '../core/plan.ts';
@@ -10,6 +10,7 @@ import { compareIssues, isWellFormed, validate, type Issue } from '../core/valid
 import { findDictionary, readDictionary, writeDictionary } from '../vault/dictionary-file.ts';
 import { PathError, readNotes, scan } from '../vault/scan.ts';
 import { OverlayError, overlayIssues, readOverlay } from '../vault/overlay.ts';
+import { isInside, linkBetween } from '../vault/place.ts';
 import { argumentsOf, HELP, UsageError } from './arguments.ts';
 import { readChanges } from './changes.ts';
 import { show, type NoteSources } from './show.ts';
@@ -23,8 +24,20 @@ function readPaths(value: string, root: string): string[] {
   try { paths = JSON.parse(readFileSync(value === '-' ? 0 : file, 'utf8')); }
   catch (error) { if (error instanceof SyntaxError) throw new UsageError(`${file} isn't valid JSON.`); throw error; }
   if (!Array.isArray(paths) || !paths.every(path => typeof path === 'string')) throw new UsageError(`${file} must be a JSON list of paths.`);
-  const folder = paths.find(path => statSync(resolve(root, path), { throwIfNoEntry: false })?.isDirectory());
-  if (folder !== undefined) throw new UsageError(`${file} must list notes, but ${folder} is a folder.`);
+  const outside = paths.find(path => {
+    if (isAbsolute(path)) return true;
+    const rel = relative(root, resolve(root, path));
+    return rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel);
+  });
+  if (outside !== undefined) throw new UsageError(`${file} must list vault-relative paths, but ${outside} is outside the vault root.`);
+  for (const path of paths) {
+    const target = resolve(root, path);
+    const stat = lstatSync(target, { throwIfNoEntry: false });
+    if (stat?.isSymbolicLink() || linkBetween(root, target) !== null || !isInside(root, target)) {
+      throw new UsageError(`${file} must not list symbolic links: ${path}.`);
+    }
+    if (stat?.isDirectory()) throw new UsageError(`${file} must list notes, but ${path} is a folder.`);
+  }
   return paths;
 }
 
@@ -59,12 +72,15 @@ function run(): void {
     return;
   }
   const searching = command === 'search-tags' || command === 'search-docs';
+  if (command === 'apply' && (values.dictionary === undefined || !isAbsolute(values.dictionary)) && !isInside(root, dictionary)) {
+    throw new UsageError(`${values.dictionary ?? dictionary} is outside the vault root.`);
+  }
   // Notes can be searched in a vault that has no dictionary yet; one named with --dictionary must exist.
   const file = searching && values.dictionary === undefined && !existsSync(dictionary) ? { raw: {}, hash: '', issues: [] } : readDictionary(dictionary);
   if (command === 'plan' || command === 'apply') {
     const changesFile = resolve(root, rest[0]!);
     const path = relative(root, changesFile);
-    if (path === '..' || path.startsWith(`..${sep}`) || isAbsolute(path)) {
+    if (path === '..' || path.startsWith(`..${sep}`) || isAbsolute(path) || !isInside(root, changesFile)) {
       throw new UsageError(`${rest[0]} is outside the vault root.`);
     }
     const changes = readChanges(changesFile);

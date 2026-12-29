@@ -1,14 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Ontology, type Note } from '../src/index.ts';
-import { buildLayer, type NativeData } from '../src/view/layer.ts';
+import { buildLayer, linkTone, type NativeData } from '../src/view/layer.ts';
 import { setLocale, t } from '../src/view/i18n/index.ts';
 import { SUPPORTED_LOCALES } from '../src/view/i18n/types.ts';
 import {
   FOCUS_MODES,
   focusFlagsFromMode,
   focusIdsForMode,
-  focusLinkTone,
   focusModeFromLegacy,
 } from '../src/view/focus-mode.ts';
 
@@ -143,23 +142,23 @@ test('focusIdsForMode supports tag -> note link direction in base and layered', 
   );
 });
 
-test('focusLinkTone fades edges whose unfocused endpoint is not in lit even when touching center', () => {
+test('linkTone fades edges whose unfocused endpoint is not in lit even when touching center', () => {
   const lit = new Set(['#ai', '#ml']);
 
   // Regression: note.md -> #ai when notes are NOT in lit must be faded, NOT accented.
-  assert.equal(focusLinkTone('note.md', '#ai', { center: '#ai', lit, hovered: false }), 'faded');
-  assert.equal(focusLinkTone('#ai', 'note.md', { center: '#ai', lit, hovered: false }), 'faded');
+  assert.equal(linkTone('note.md', '#ai', { center: '#ai', lit, hovered: false }), 'faded');
+  assert.equal(linkTone('#ai', 'note.md', { center: '#ai', lit, hovered: false }), 'faded');
 
   // Both endpoints in lit -> accent (even when not directly touching center).
-  assert.equal(focusLinkTone('#ai', '#ml', { center: '#ai', lit, hovered: false }), 'accent');
-  assert.equal(focusLinkTone('#llm', '#ml', { center: '#ai', lit: new Set(['#ai', '#llm', '#ml']), hovered: false }), 'accent');
+  assert.equal(linkTone('#ai', '#ml', { center: '#ai', lit, hovered: false }), 'accent');
+  assert.equal(linkTone('#llm', '#ml', { center: '#ai', lit: new Set(['#ai', '#llm', '#ml']), hovered: false }), 'accent');
 
   // Hovered mode highlights all edges touching hovered center, fading others.
-  assert.equal(focusLinkTone('note.md', '#ai', { center: '#ai', lit, hovered: true }), 'accent');
-  assert.equal(focusLinkTone('#llm', '#ml', { center: '#ai', lit, hovered: true }), 'faded');
+  assert.equal(linkTone('note.md', '#ai', { center: '#ai', lit, hovered: true }), 'accent');
+  assert.equal(linkTone('#llm', '#ml', { center: '#ai', lit, hovered: true }), 'faded');
 
   // No lit set -> normal.
-  assert.equal(focusLinkTone('note.md', '#ai', { hovered: false }), 'normal');
+  assert.equal(linkTone('note.md', '#ai', { hovered: false }), 'normal');
 });
 
 test('focus mode i18n keys are localized in all 11 locales', () => {

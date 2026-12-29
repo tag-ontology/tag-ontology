@@ -1,3 +1,4 @@
+import { fold } from '../core/guards.ts';
 import type { NativeData } from './layer.ts';
 
 export interface VaultNote { path: string; tags: string[]; links: string[]; unresolved?: string[] }
@@ -13,14 +14,15 @@ export function vaultData(notes: VaultNote[], options?: VaultDataOptions): Nativ
   const attachments = new Set(options?.includeAttachments ? (options.attachments ?? []).filter(path => !paths.has(path)) : []);
   const includeUnresolved = Boolean(options?.includeUnresolved);
   for (const note of notes) {
+    if (note.path === '__proto__') continue;
     const links: Record<string, boolean> = {};
     for (const tag of note.tags) {
-      const key = tag.toLowerCase(), id = tagIds.get(key) ?? tagIds.set(key, '#' + tag).get(key)!;
+      const key = fold(tag), id = tagIds.get(key) ?? tagIds.set(key, '#' + tag).get(key)!;
       links[id] = true;
       ensureNode(id, 'tag');
     }
     for (const target of note.links) {
-      if (target !== note.path && (paths.has(target) || attachments.has(target))) links[target] = true;
+      if (target !== '__proto__' && target !== note.path && (paths.has(target) || attachments.has(target))) links[target] = true;
     }
     if (includeUnresolved) {
       for (const target of note.unresolved ?? []) {

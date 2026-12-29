@@ -2,6 +2,28 @@
 
 Changes to the `@tag-ontology/ui` package, the browser graph views shared by the Tag Ontology editors.
 
+## 0.2.0 — 2026-12-29
+
+Built on `tag-ontology` `0.10.0`.
+
+### Added
+
+- **Adapter-delegated legend menus:** `ContextMenuItem` adds `heading?: boolean`, and `GraphLegend` accepts `{ useAdapterMenu?: boolean }` with `adapter.showContextMenu` so hosts like Obsidian can render the palette picker with native menus.
+
+### Changed & Performance
+
+- **3D renderer efficiency:** `ForceGraph3DCanvas` allocates thick link cylinders lazily only when `linkThickness > 1`, updates dashed `lineDistance` attributes in place instead of reallocating every frame, avoids extra `SpriteText` Canvas2D repaints when both font face and size differ from defaults, and caps hidden cached labels at `400`.
+- **Explorer batching:** `ExplorerGraphCanvas.update` runs pruning, style sync, and card redraws inside `cy.batch()`.
+
+### Fixed
+
+- **3D lifecycle & events:** `ForceGraph3DCanvas.update` sets `hasShape` only after the WebGL graph exists (preventing blank graphs after hidden updates), `resetData` clears stale link/dot buffers and status state, and the capture `pointerup` handler ignores events while hidden.
+- **Explorer theme & renames:** `readExplorerTheme` prefers `--to-graph-*` and `--to-color-accent` variables to match `readDefaultGraphTheme`, and `replace` removes any colliding target ID before adding the renamed card.
+- **Controls debounce:** `GraphControls` tracks slider debounce timers per slider key so dragging two sliders quickly no longer drops the first patch.
+- **Popout-safe legend observer:** `GraphLegend` uses `overlay.ownerDocument.defaultView.ResizeObserver` so popout windows observe resizes correctly.
+
+[Full changelog](https://github.com/tag-ontology/tag-ontology/compare/tag-ontology-ui-0.1.9...tag-ontology-ui-0.2.0)
+
 ## 0.1.9 — 2026-12-29
 
 ### Fixed

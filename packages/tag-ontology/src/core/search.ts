@@ -90,9 +90,10 @@ const tagWord = (tag: string) => /^[^\s()"=][^\s()"]*$/.test(tag) && !['AND', 'O
 const isWritable = (tag: string) => tag.trim() !== '' && !tag.includes('"');
 const isTagWord = (word: string) => !['(', ')', 'AND', 'OR', 'NOT'].includes(word);
 
-// A property's text, found as Obsidian finds tags: the first key with the name, in any case. YAML reads a title like 1984 as a number.
+// A property's text, found as Obsidian finds tags: the first key with the name, in any case or Unicode form. YAML reads a title like 1984 as a number.
 function property(note: SearchNote | undefined, name: string): string[] {
-  const key = Object.keys(note?.frontmatter ?? {}).find(item => item.toLowerCase() === name), value = key === undefined ? undefined : note?.frontmatter?.[key];
+  const wanted = fold(name);
+  const key = Object.keys(note?.frontmatter ?? {}).find(item => fold(item) === wanted), value = key === undefined ? undefined : note?.frontmatter?.[key];
   return (Array.isArray(value) ? value as unknown[] : [value]).filter(item => ['string', 'number', 'boolean'].includes(typeof item)).map(String).filter(item => item.trim());
 }
 
@@ -120,29 +121,59 @@ function asked(query: string): string[] {
   return telling.length ? telling : words;
 }
 
-// BM25 over texts counted on the spot. Only texts with at least one of the words get a score.
-// `counts` starts with what was counted another way: how often a quoted phrase is in each text.
-function rank(query: string, texts: ReadonlyMap<string, readonly string[]>, counts = new Map<string, Map<string, number>>(), k = 1.2, b = 0.75): Map<string, number> {
-  const words = new Set(asked(query)), scores = new Map<string, number>();
+interface TokenIndex {
+  size: number;
+  average: number;
+  lengths: Map<string, number>;
+  postings: Map<string, Map<string, number>>;
+}
+
+function buildTokenIndex(texts: Iterable<[string, readonly string[]]>): TokenIndex {
+  const lengths = new Map<string, number>(), postings = new Map<string, Map<string, number>>();
   let total = 0;
   for (const [key, tokens] of texts) {
+    lengths.set(key, tokens.length);
     total += tokens.length;
     for (const token of tokens) {
-      if (!words.has(token)) continue;
-      const hits = counts.get(token) ?? new Map<string, number>();
+      let hits = postings.get(token);
+      if (!hits) postings.set(token, hits = new Map<string, number>());
       hits.set(key, (hits.get(key) ?? 0) + 1);
-      counts.set(token, hits);
     }
   }
-  const average = total / texts.size || 1;
-  for (const hits of counts.values()) {
-    const weight = Math.log(1 + (texts.size - hits.size + 0.5) / (hits.size + 0.5));
+  return { size: lengths.size, average: total / lengths.size || 1, lengths, postings };
+}
+
+// BM25 over an inverted token index. Only texts with at least one of the words get a score.
+// `extra` starts with what was counted another way: how often a quoted phrase is in each text.
+function rankIndexed(query: string, index: TokenIndex, extra: readonly Map<string, number>[] = [], k = 1.2, b = 0.75): Map<string, number> {
+  const scores = new Map<string, number>(), lists: Map<string, number>[] = [...extra];
+  for (const word of new Set(asked(query))) {
+    const hits = index.postings.get(word);
+    if (hits?.size) lists.push(hits);
+  }
+  for (const hits of lists) {
+    const weight = Math.log(1 + (index.size - hits.size + 0.5) / (hits.size + 0.5));
     for (const [key, n] of hits) {
-      scores.set(key, (scores.get(key) ?? 0) + weight * n * (k + 1) / (n + k * (1 - b + b * (texts.get(key)?.length ?? 0) / average)));
+      scores.set(key, (scores.get(key) ?? 0) + weight * n * (k + 1) / (n + k * (1 - b + b * (index.lengths.get(key) ?? 0) / index.average)));
     }
   }
   return scores;
 }
+
+// Tokens guaranteed to appear in `bodyIndex` for every document whose folded text contains `phrase` as a substring:
+// any 2-syllable Hangul pair, plus non-Hangul word tokens strictly bounded on both sides inside the phrase.
+function phraseTokens(phrase: string): string[] {
+  const tokens: string[] = [];
+  for (const run of phrase.match(/[가-힣]+/g) ?? []) {
+    for (let i = 0; i + 1 < run.length; i++) tokens.push(run.slice(i, i + 2));
+  }
+  for (const match of phrase.matchAll(/(?<=[^\p{L}\p{M}\p{N}])(?:(?![가-힣])[\p{L}\p{M}\p{N}])+(?=[^\p{L}\p{M}\p{N}])/gu)) {
+    tokens.push(singular(match[0]));
+  }
+  return [...new Set(tokens)];
+}
+
+interface DocMeta { title: string; names: string; foldedText: string }
 
 export class DocumentSearch {
   private readonly notes: Map<string, SearchNote>;
@@ -150,9 +181,10 @@ export class DocumentSearch {
   private readonly names = new Map<string, string>();
   private readonly byAlias = new Map<string, string[]>();
   private readonly tagged = new Map<string, Set<string>>();
-  private readonly aboutTokens = new Map<string, string[]>();
-  private readonly bodyTokens = new Map<string, string[]>();
-  private readonly tagTokens = new Map<string, string[]>();
+  private readonly docCache = new Map<string, DocMeta>();
+  private aboutIndex: TokenIndex | undefined;
+  private bodyIndex: TokenIndex | undefined;
+  private tagIndex: TokenIndex | undefined;
   private readonly model: Ontology;
   private readonly depth: number;
   private readonly fields: readonly AboutField[];
@@ -233,14 +265,14 @@ export class DocumentSearch {
   private rankTags(query: string): string[] {
     const tags = [...new Set(this.names.values())], term = squeeze(query.trim().replace(/^#/, ''));
     if (!term) return tags.sort((a, b) => (this.tagged.get(b)?.size ?? 0) - (this.tagged.get(a)?.size ?? 0) || byCodeUnit(a, b));
-    if (!this.tagTokens.size) {
-      for (const tag of tags) {
+    if (!this.tagIndex) {
+      this.tagIndex = buildTokenIndex(tags.map(tag => {
         const entry = this.model.entries.get(tag);
-        this.tagTokens.set(tag, searchTokens([tag.replaceAll(/[_/-]/g, ' '), ...entry?.aliases ?? [], entry?.description ?? ''].join(' ')));
-      }
+        return [tag, searchTokens([tag.replaceAll(/[_/-]/g, ' '), ...entry?.aliases ?? [], entry?.description ?? ''].join(' '))];
+      }));
     }
     // The name or an alias itself, then a similar one, then one that holds the query or is held by it, then the words of the description.
-    const words = rank(query, this.tagTokens), tiers = new Map<string, number>();
+    const words = rankIndexed(query, this.tagIndex), tiers = new Map<string, number>();
     for (const tag of tags) {
       const keys = [tag, ...this.model.entries.get(tag)?.aliases ?? []].map(squeeze);
       const tier = keys.includes(term) ? 3 : keys.some(key => key.length > 1 && (key.includes(term) || term.includes(key))) ? 1 : 0;
@@ -329,7 +361,7 @@ export class DocumentSearch {
     for (const condition of where ?? []) {
       const [, name = '', not, wanted = ''] = WHERE.exec(condition)!, value = fold(wanted.trim());
       // A value brings what is below it, as a tag and a folder do: dev finds dev/git.
-      const holds = (item: string) => property(this.notes.get(item), name.trim().toLowerCase()).map(fold).some(given => given === value || given.startsWith(`${value}/`));
+      const holds = (item: string) => property(this.notes.get(item), name.trim()).map(fold).some(given => given === value || given.startsWith(`${value}/`));
       found = found.filter(item => holds(item) === !not);
     }
     if (path !== undefined) {
@@ -348,8 +380,8 @@ export class DocumentSearch {
   }
 
   private rankAbout(query: string): Map<string, number> {
-    if (!this.aboutTokens.size) {
-      for (const [path, note] of this.notes) {
+    if (!this.aboutIndex) {
+      this.aboutIndex = buildTokenIndex([...this.notes].map(([path, note]) => {
         const text: Record<AboutField, () => string[]> = {
           title: () => [this.namesOf(path)], description: () => property(note, 'description'),
           tags: () => note.tags.map(tag => tag.replaceAll(/[_/-]/g, ' ')),
@@ -361,42 +393,63 @@ export class DocumentSearch {
             });
           }),
         };
-        this.aboutTokens.set(path, searchTokens(this.fields.flatMap(field => text[field]()).join(' ')));
-      }
+        return [path, searchTokens(this.fields.flatMap(field => text[field]()).join(' '))];
+      }));
     }
-    return rank(query, this.aboutTokens);
+    return rankIndexed(query, this.aboutIndex);
   }
 
   // The title and the text together: a note's title is often only its file name. A quoted phrase is found as it is written.
   private rankBody(query: string): Map<string, number> {
-    if (!this.bodyTokens.size) for (const [path, note] of this.notes) this.bodyTokens.set(path, searchTokens(`${this.namesOf(path)}\n${note.body}`));
-    const { words, quoted } = parts(query), counts = new Map<string, Map<string, number>>();
+    if (!this.bodyIndex) {
+      this.bodyIndex = buildTokenIndex([...this.notes].map(([path]) => [path, searchTokens(this.metaOf(path).foldedText)]));
+    }
+    const { words, quoted } = parts(query), extra: Map<string, number>[] = [];
     for (const phrase of quoted) {
+      const lists = phraseTokens(phrase).map(token => this.bodyIndex!.postings.get(token));
+      let candidates: Iterable<string> = this.notes.keys();
+      if (lists.length) {
+        if (lists.some(list => !list?.size)) continue;
+        const sorted = (lists as Map<string, number>[]).sort((a, b) => a.size - b.size);
+        const smallest = sorted[0]!, rest = sorted.slice(1);
+        candidates = [...smallest.keys()].filter(path => rest.every(list => list.has(path)));
+      }
       const hits = new Map<string, number>();
-      for (const [path, note] of this.notes) {
-        const times = fold(`${this.namesOf(path)}\n${note.body}`).split(phrase).length - 1;
+      for (const path of candidates) {
+        const times = this.metaOf(path).foldedText.split(phrase).length - 1;
         if (times) hits.set(path, times);
       }
-      if (hits.size) counts.set(`"${phrase}"`, hits);
+      if (hits.size) extra.push(hits);
     }
-    return rank(words, this.bodyTokens, counts);
+    return rankIndexed(words, this.bodyIndex, extra);
+  }
+
+  private metaOf(path: string): DocMeta {
+    let meta = this.docCache.get(path);
+    if (!meta) {
+      const note = this.notes.get(path), first = note?.headings?.filter(heading => heading.level === 1) ?? [];
+      const title = property(note, 'title').join(' ').trim() || (first.length === 1 ? first[0]!.text.trim() : '') || fileName(path);
+      const names = [...new Set([title, fileName(path), ...property(note, 'aliases')])].join('\n');
+      meta = { title, names, foldedText: fold(`${names}\n${note?.body ?? ''}`) };
+      this.docCache.set(path, meta);
+    }
+    return meta;
   }
 
   private titleOf(path: string): string {
-    const note = this.notes.get(path), first = note?.headings?.filter(heading => heading.level === 1) ?? [];
-    return property(note, 'title').join(' ').trim() || (first.length === 1 ? first[0]!.text.trim() : '') || fileName(path);
+    return this.metaOf(path).title;
   }
 
   // The title, the file name and the note's own aliases, since people remember any of them.
   private namesOf(path: string): string {
-    return [...new Set([this.titleOf(path), fileName(path), ...property(this.notes.get(path), 'aliases')])].join('\n');
+    return this.metaOf(path).names;
   }
 
   private documentCard(path: string, body?: string): DocumentCard {
     const note = this.notes.get(path)!, description = property(note, 'description').join(' ').trim();
     // What the card already shows is left out; a title that isn't text, for one, stays here.
     const shown = new Set(['title', 'description', 'tags'].flatMap(name => name === 'tags' || property(note, name).length
-      ? Object.keys(note.frontmatter ?? {}).find(key => key.toLowerCase() === name) ?? [] : []));
+      ? Object.keys(note.frontmatter ?? {}).find(key => fold(key) === name) ?? [] : []));
     const properties = Object.fromEntries(Object.entries(note.frontmatter ?? {}).filter(([key]) => !shown.has(key)));
     return {
       path, title: this.titleOf(path),

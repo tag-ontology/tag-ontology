@@ -91,13 +91,13 @@ function readExplorerTheme(target: HTMLElement): { colors: ExplorerColors; cardT
   const reader = readCssColors(doc, target);
   try {
     const colors: ExplorerColors = {
-      tag: reader.read(['--graph-node-tag'], fallback.tag),
+      tag: reader.read(['--to-graph-node-tag', '--graph-node-tag'], fallback.tag),
       muted: reader.read(['--text-muted'], fallback.muted),
-      line: reader.read(['--graph-line'], fallback.line),
+      line: reader.read(['--to-graph-line', '--graph-line'], fallback.line),
       card: reader.read(['--background-secondary'], fallback.card),
       border: reader.read(['--background-modifier-border'], fallback.border),
-      text: reader.read(['--text-normal'], fallback.text),
-      accent: reader.read(['--interactive-accent'], fallback.accent),
+      text: reader.read(['--to-graph-text', '--text-normal'], fallback.text),
+      accent: reader.read(['--to-color-accent', '--interactive-accent'], fallback.accent),
     };
     return {
       colors,
@@ -327,31 +327,33 @@ export class ExplorerGraphCanvas {
     this.facets = undefined;
 
     if (!this.cy) return;
-    if (sourceChanged) {
-      this.cy.elements().remove();
-      this.centeredTag = undefined;
-      this.pendingCenterId = undefined;
-      this.moved = false;
-    } else {
-      const pruned = pruneCanvas(model, path => this.exists(path), this.onCanvas());
-      for (const id of [
-        ...pruned.tags.map(tag => `tag:${tag}`),
-        ...pruned.notes.map(path => `note:${path}`),
-        ...pruned.groups.map(tag => `group:${tag}`),
-      ]) {
-        this.cy.getElementById(id).remove();
-      }
-    }
-
+    const cy = this.cy;
     const theme = readExplorerTheme(this.el);
     this.colors = theme.colors;
     this.cardTheme = theme.cardTheme;
-    this.cy.style(this.style());
-    this.regroup(false);
-    this.cy.nodes().forEach(node => {
-      this.redraw(node);
+    cy.batch(() => {
+      if (sourceChanged) {
+        cy.elements().remove();
+        this.centeredTag = undefined;
+        this.pendingCenterId = undefined;
+        this.moved = false;
+      } else {
+        const pruned = pruneCanvas(model, path => this.exists(path), this.onCanvas());
+        for (const id of [
+          ...pruned.tags.map(tag => `tag:${tag}`),
+          ...pruned.notes.map(path => `note:${path}`),
+          ...pruned.groups.map(tag => `group:${tag}`),
+        ]) {
+          cy.getElementById(id).remove();
+        }
+      }
+      cy.style(this.style());
+      this.regroup(false);
+      cy.nodes().forEach(node => {
+        this.redraw(node);
+      });
+      this.changed(false);
     });
-    this.changed(false);
   }
 
   setSelected(tag: string | null): void {
@@ -770,10 +772,15 @@ export class ExplorerGraphCanvas {
   private replace(old: CollectionReturnValue, id: string, data: Record<string, unknown>): void {
     if (old.empty() || !this.cy) return;
     const node = old[0] as NodeSingular;
+    const oldId = node.id();
     const selected = node.selected();
     const position = { ...node.position() };
     const kept = { ...(node.data() as Record<string, unknown>) };
     node.remove();
+    if (id !== oldId) {
+      const collision = this.cy.getElementById(id);
+      if (collision.nonempty()) collision.remove();
+    }
     const added = this.cy.add({ group: 'nodes', data: { ...kept, ...data, id }, position });
     if (selected) added.select();
   }
