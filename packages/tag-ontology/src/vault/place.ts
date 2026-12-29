@@ -1,5 +1,5 @@
 // Where a path leads, on any disk: links, other spellings of a folder, and names that a disk writes in another form.
-import { lstatSync, readdirSync, readlinkSync, realpathSync, statSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, readlinkSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 // The path without links, also when its end, or what a link leads to, does not exist yet. It keeps the drive or share it
@@ -48,6 +48,33 @@ export function linkBetween(root: string, path: string): string | null {
     if (lstatSync(at, { throwIfNoEntry: false })?.isSymbolicLink()) return posixPath(relative(root, at));
   }
   return null;
+}
+
+// `path` as messages show it: from `root`, with / on Windows too.
+export const shownPath = (root: string, path: string): string => posixPath(relative(root, path));
+
+// A link leads somewhere that must not be written.
+export class LinkError extends Error {}
+
+// Why `files`, which a link leads out of `root`, were left as they are. It says nothing about other files.
+export function leadsOutMessage(root: string, files: readonly string[]): string {
+  const names = files.map(file => shownPath(root, file)), links = [...new Set(files.map(file => linkBetween(root, file) ?? shownPath(root, file)))];
+  const why = names.join() === links.join() ? ', which is a link that leads' : `, because ${links.join(', ')} is a link that leads`;
+  return `Left as it is: ${names.join(', ')}${why} out of this folder. Replace the link with a file or folder of its own.`;
+}
+
+// Throws when `folder` lies outside `root` or can't be reached because of a link. A project from somewhere else can hold
+// one, such as `.tow/` itself, that leads a write to any file of the user.
+export function requireInside(root: string, folder: string): void {
+  for (let at = folder; at !== root && dirname(at) !== at; at = dirname(at)) requireTarget(root, at);
+  if (!isInside(root, folder)) throw new LinkError(`Nothing was written. ${leadsOutMessage(root, [folder])}`);
+}
+
+// Throws when `path` is a link to something that does not exist.
+export function requireTarget(root: string, path: string): void {
+  if (lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink() && !existsSync(path)) {
+    throw new LinkError(`Nothing was written: ${shownPath(root, path)} is a link to something that does not exist. Remove the link first.`);
+  }
 }
 
 export const posixPath = (path: string): string => path.split(sep).join('/');
