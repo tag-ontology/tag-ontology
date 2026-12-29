@@ -1,6 +1,7 @@
 // Finding documents through their frontmatter and the tag dictionary (docs/cli.md, search-tags and search-docs).
 // Nothing is indexed: the caller passes the notes as they are now, and every answer is computed from them.
 import { globToRegExp } from './glob.ts';
+import { fold } from './guards.ts';
 import type { Ontology } from './ontology.ts';
 import { similar } from './usage.ts';
 
@@ -67,7 +68,6 @@ export class SearchError extends Error {}
 const NARROWER_SHOWN = 10, NEXT_SHOWN = 5;
 const byCodeUnit = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
 // Text as it is compared: case ignored, and Hangul composed, since macOS file names may hold it decomposed.
-const fold = (text: string) => text.normalize('NFC').toLowerCase();
 const squeeze = (text: string) => fold(text).replace(/[\s_-]+/g, '');
 // Words, or "quoted phrases" kept whole.
 const phrases = (text: string) => [...new Set([...text.matchAll(/"([^"]+)"|([^\s"]+)/g)].map(found => fold(found[1] ?? found[2] ?? '')))];
@@ -80,7 +80,7 @@ function parts(query: string): { words: string; quoted: string[] } {
 }
 
 // name=value or name!=value.
-const WHERE = /^([^=!]+)(!)?=(.*\S.*)$/s;
+const WHERE = /^([^=!]*[^\s=!][^=!]*)(!)?=(.*\S.*)$/s;
 const fileName = (path: string) => path.slice(path.lastIndexOf('/') + 1).replace(/\.md$/, '');
 
 const tagWords = (expression: string): string[] => [...expression.matchAll(/[()]|=?"[^"]+"|[^\s()]+/g)].map(found => found[0]);
@@ -169,11 +169,20 @@ export class DocumentSearch {
     }
     for (const note of this.notes.values()) {
       for (const raw of note.tags) {
-        const tag = this.names.get(fold(raw)) ?? raw;
-        this.names.set(fold(raw), tag);
-        this.tagged.set(tag, (this.tagged.get(tag) ?? new Set()).add(note.path));
+        const key = fold(raw), known = this.names.get(key), aliased = this.byAlias.get(key);
+        if (known !== undefined) this.tagged.set(known, (this.tagged.get(known) ?? new Set()).add(note.path));
+        else if (aliased?.length) for (const tag of aliased) this.tagged.set(tag, (this.tagged.get(tag) ?? new Set()).add(note.path));
+        else {
+          this.names.set(key, raw);
+          this.tagged.set(raw, (this.tagged.get(raw) ?? new Set()).add(note.path));
+        }
       }
     }
+  }
+
+  private noteTargets(raw: string): string[] {
+    const key = fold(raw), known = this.names.get(key);
+    return known !== undefined ? [known] : this.byAlias.get(key) ?? [raw];
   }
 
   searchTags(query = '', { limit = 10, offset = 0 }: Page = {}): TagResults {
@@ -267,7 +276,7 @@ export class DocumentSearch {
   private resolve(raw: string): string[] {
     // A leading # is how people write a tag, but a name can also hold one.
     const exact = fold(raw), key = this.names.has(exact) || this.byAlias.has(exact) ? exact : exact.replace(/^#/, ''), name = this.names.get(key), aliased = this.byAlias.get(key) ?? [];
-    if (name !== undefined) return this.model.entries.has(name) ? [name] : [...aliased, name];
+    if (name !== undefined) return [name];
     if (aliased.length) return aliased;
     const near = this.rankTags(raw).slice(0, 5);
     throw new SearchError(`Unknown tag ${raw}.${near.length ? ` Try: ${near.join(', ')}.` : ''}`);
@@ -344,7 +353,13 @@ export class DocumentSearch {
         const text: Record<AboutField, () => string[]> = {
           title: () => [this.namesOf(path)], description: () => property(note, 'description'),
           tags: () => note.tags.map(tag => tag.replaceAll(/[_/-]/g, ' ')),
-          aliases: () => note.tags.flatMap(tag => this.model.entries.get(this.names.get(fold(tag)) ?? tag)?.aliases ?? []),
+          aliases: () => note.tags.flatMap(raw => {
+            const key = fold(raw);
+            return this.noteTargets(raw).flatMap(name => {
+              const entry = this.model.entries.get(name);
+              return entry ? [name, ...entry.aliases].filter(item => fold(item) !== key) : [];
+            });
+          }),
         };
         this.aboutTokens.set(path, searchTokens(this.fields.flatMap(field => text[field]()).join(' ')));
       }
@@ -426,7 +441,7 @@ export class DocumentSearch {
     }
     const shared = new Map<string, number>();
     for (const path of order.slice(0, Math.max(limit, 10))) {
-      for (const tag of new Set(this.notes.get(path)?.tags.map(raw => this.names.get(fold(raw)) ?? raw))) shared.set(tag, (shared.get(tag) ?? 0) + 1);
+      for (const tag of new Set(this.notes.get(path)?.tags.flatMap(raw => this.noteTargets(raw)))) shared.set(tag, (shared.get(tag) ?? 0) + 1);
     }
     // A tag frequent in this result and rare elsewhere says more than one that is frequent everywhere.
     const weight = (tag: string) => (shared.get(tag) ?? 0) * Math.log(this.notes.size / (this.tagged.get(tag)?.size ?? 1));

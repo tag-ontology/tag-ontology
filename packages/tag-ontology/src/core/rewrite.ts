@@ -4,6 +4,7 @@
 // parsed YAML back out would change other values (`zip: 01234` becomes `1234`) and formatting.
 import { isMap, isScalar, isSeq, parseDocument, stringify, type Scalar } from 'yaml';
 import { findBodyTagSpans } from './body.ts';
+import { fold } from './guards.ts';
 
 export interface NoteTagRewriteResult {
   text: string;
@@ -71,9 +72,9 @@ function frontmatterEdits(yamlSource: string, fromLower: string, toTag: string):
     return { node: entry, hash, name: raw.slice(hash.length) };
   };
   const tags = entries.map(tagOf);
-  const matches = tags.map(tag => tag !== null && tag.name.toLowerCase() === fromLower && tag.name !== toTag);
-  const caseOnly = fromLower === toTag.toLowerCase();
-  let present = tags.some(tag => tag !== null && (caseOnly ? tag.name === toTag : tag.name.toLowerCase() === toTag.toLowerCase()));
+  const matches = tags.map(tag => tag !== null && fold(tag.name) === fromLower && tag.name !== toTag);
+  const caseOnly = fromLower === fold(toTag);
+  let present = tags.some(tag => tag !== null && (caseOnly ? tag.name === toTag : fold(tag.name) === fold(toTag)));
 
   const edits: Edit[] = [];
   const expected: unknown[] = [];
@@ -136,7 +137,7 @@ export function rewriteNoteTag(text: string, from: string, to: string): NoteTagR
   if (!fromTag || !toTag || fromTag === toTag || /\s/.test(fromTag) || /\s/.test(toTag)) {
     return { text, changed: false, frontmatterChanges: 0, bodyChanges: 0 };
   }
-  const fromLower = fromTag.toLowerCase();
+  const fromLower = fold(fromTag);
   const bom = text.startsWith('\uFEFF') ? 1 : 0;
   // Positions are found with \n line endings, then applied to the note as it is.
   const original = text.slice(bom);
@@ -158,7 +159,7 @@ export function rewriteNoteTag(text: string, from: string, to: string): NoteTagR
   }
   let bodyChanges = 0;
   for (const span of findBodyTagSpans(note.slice(bodyStart))) {
-    if (span.tag.toLowerCase() !== fromLower || span.tag === toTag) continue;
+    if (fold(span.tag) !== fromLower || span.tag === toTag) continue;
     bodyChanges++;
     edits.push({ start: span.start + bodyStart, end: span.end + bodyStart, text: `#${toTag}` });
   }

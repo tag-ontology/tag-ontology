@@ -1,15 +1,17 @@
 import { draftOf, type RawDictionary } from '../core/dictionary.ts';
+import { fold } from '../core/guards.ts';
 import { Ontology } from '../core/ontology.ts';
 import { UsageError } from './arguments.ts';
 
 export interface NoteSources { tags: string[]; bodyTags: string[]; overlayTags: string[] }
 
 export function resolveTag(model: Ontology, query: string): { tag: string; matchedAlias?: string } {
-  let tag = model.entries.has(query) ? query : [...model.entries.keys()].find(name => name.toLowerCase() === query.toLowerCase());
+  const wanted = fold(query);
+  let tag = model.entries.has(query) ? query : [...model.entries.keys()].find(name => fold(name) === wanted);
   let matchedAlias: string | undefined;
   if (tag === undefined) {
     const matches = [...model.entries].flatMap(([name, entry]) => {
-      const alias = entry.aliases.find(item => item.toLowerCase() === query.toLowerCase());
+      const alias = entry.aliases.find(item => fold(item) === wanted);
       return alias === undefined ? [] : [{ tag: name, alias }];
     });
     if (matches.length > 1) throw new UsageError(`Ambiguous alias ${query}: ${matches.map(item => item.tag).join(', ')}.`);
@@ -34,8 +36,8 @@ export function show(model: Ontology, dictionary: RawDictionary, query: string, 
     else for (const parent of [...new Set(parents)].sort().reverse()) pending.push([parent, ...path]);
   }
   const descendants = model.descendants(tag);
-  const targetTags = new Set([tag, ...(exact ? [] : descendants)].map(name => name.toLowerCase()));
-  const tagByLower = new Map([...model.entries.keys()].map(name => [name.toLowerCase(), name]));
+  const targetTags = new Set([tag, ...(exact ? [] : descendants)].map(fold));
+  const tagByLower = new Map([...model.entries.keys()].map(name => [fold(name), name]));
   const notePaths = notes ? model.notesFor(tag, !exact) : undefined;
   const noteMatches = notePaths?.map(path => {
     const noteSources = sources.get(path);
@@ -47,8 +49,8 @@ export function show(model: Ontology, dictionary: RawDictionary, query: string, 
     ];
     for (const [tags, source] of candidates) {
       for (const candidate of tags) {
-        const key = tagByLower.get(candidate.toLowerCase());
-        if (key === undefined || !targetTags.has(key.toLowerCase())) continue;
+        const key = tagByLower.get(fold(candidate));
+        if (key === undefined || !targetTags.has(fold(key))) continue;
         const foundSources = matchingTags.get(key) ?? new Set<'tags' | 'bodyTags' | 'overlay'>();
         foundSources.add(source);
         matchingTags.set(key, foundSources);

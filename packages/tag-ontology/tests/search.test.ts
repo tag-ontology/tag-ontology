@@ -83,7 +83,7 @@ test('any property can be a condition', () => {
     [['status=active'], ['1.md']], [['category=dev'], ['1.md', '2.md']], [['category = dev', 'status!=done'], ['1.md']],
     [['status!=done'], ['1.md', '3.md']], [['year=2026'], ['2.md']], [['none=x'], []],
   ] as const) assert.deepEqual(paths({ where: [...where] }, {}, some), expected, where.join());
-  for (const wrong of ['status', 'status=', '=x', '', '!=x']) assert.throws(() => search({}, some).searchDocs({ where: [wrong] }), SearchError, wrong);
+  for (const wrong of ['status', 'status=', '=x', '', '!=x', ' =ok', ' !=ok']) assert.throws(() => search({}, some).searchDocs({ where: [wrong] }), SearchError, wrong);
   assert.throws(() => search({}, some).searchDocs({ where: [] }), SearchError);
 });
 
@@ -190,8 +190,27 @@ test('a tag with no name is not a tag', () => {
   assert.deepEqual(engine.searchDocs({ tags: 'work' }).next, []);
 });
 
-test('a note tagged with an alias adds to what the alias finds', () => {
-  assert.deepEqual(paths({ tags: '인증' }, {}, [...notes, note('c.md', ['인증'], null, '')]), ['a/oauth.md', 'a/timeout.md', 'c.md']);
+test('a note tagged with an alias matches its canonical tag, parent, =tag, counts, about and next without ghost tags', () => {
+  const security = {
+    security: { description: 'Security', broader: [] },
+    ...dictionary,
+    authentication: { ...dictionary.authentication, broader: ['security'] },
+  };
+  const withAlias = [...notes, note('c.md', ['인증'], null, 'how to sign in')];
+  const engine = search({}, withAlias, security);
+  for (const tags of ['authentication', '인증', 'security']) {
+    assert.deepEqual(engine.searchDocs({ tags }).documents.map(item => item.path).sort(), ['a/oauth.md', 'a/timeout.md', 'c.md'], tags);
+  }
+  assert.deepEqual(engine.searchDocs({ tags: '=authentication' }).documents.map(item => item.path), ['c.md']);
+  assert.deepEqual(engine.searchDocs({ tags: '=인증' }).documents.map(item => item.path), ['c.md']);
+  assert.equal(engine.searchTags('authentication').tags[0]?.documents, 3);
+  assert.deepEqual(engine.searchTags('인증').tags.map(item => item.tag), ['authentication']);
+  assert.deepEqual(
+    engine.searchDocs({ body: 'authentication' }).next.slice(0, 2).map(item => [item.because, item.conditions.tags, item.total]),
+    [['authentication is a tag', 'authentication', 3], ['other names of authentication', undefined, 1]],
+  );
+  assert.deepEqual(search({ about: ['aliases'] }, withAlias, security).searchDocs({ about: 'authentication' }).documents.map(item => item.path), ['c.md']);
+  assert.deepEqual(search({ about: ['aliases'] }, withAlias, security).searchDocs({ about: 'sign in' }).documents.map(item => item.path), ['c.md']);
 });
 
 test('titles that are numbers, in capitals or not text are kept', () => {
