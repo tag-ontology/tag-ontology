@@ -50,7 +50,7 @@ function directNotesByTag(base: NativeData): Map<string, Set<string>> {
     for (const [target, active] of Object.entries(node.links)) {
       if (!active || target === id) continue;
       if (isTag) {
-        const targetNode = base.nodes[target];
+        const targetNode = Object.hasOwn(base.nodes, target) ? base.nodes[target] : undefined;
         if (targetNode && targetNode.type !== 'tag') byTag.get(id)!.add(target);
       } else {
         byTag.get(target)?.add(id);
@@ -82,6 +82,27 @@ export function computeTagWeights(input: TagWeightInput): Map<string, number> {
   const { model, base, layered, resolved, expanded, mode, basis } = input;
   const layeredAdj = tagAdjacency(layered);
   const directNotes = mode === 'visible' || basis === 'tag' ? undefined : directNotesByTag(base);
+  const descCache = new Map<string, string[]>();
+  const descendantsInRangeOf = (tag: string): string[] => {
+    let cached = descCache.get(tag);
+    if (cached) return cached;
+    const seen = new Set<string>();
+    const stack = [...(model.children.get(tag) ?? [])];
+    while (stack.length) {
+      const child = stack.pop()!;
+      if (!resolved.range.has(child) || seen.has(child)) continue;
+      seen.add(child);
+      const childCached = descCache.get(child);
+      if (childCached) {
+        for (const desc of childCached) seen.add(desc);
+      } else {
+        for (const next of model.children.get(child) ?? []) stack.push(next);
+      }
+    }
+    cached = [...seen];
+    descCache.set(tag, cached);
+    return cached;
+  };
   const weights = new Map<string, number>();
 
   for (const [id, node] of Object.entries(layered.nodes)) {
@@ -91,7 +112,7 @@ export function computeTagWeights(input: TagWeightInput): Map<string, number> {
     const visibleTagNeighbors: string[] = [];
     let visibleNotes = 0;
     for (const neighbor of neighbors) {
-      if (layered.nodes[neighbor]?.type === 'tag') visibleTagNeighbors.push(neighbor);
+      if (Object.hasOwn(layered.nodes, neighbor) && layered.nodes[neighbor]?.type === 'tag') visibleTagNeighbors.push(neighbor);
       else visibleNotes++;
     }
 
@@ -115,7 +136,7 @@ export function computeTagWeights(input: TagWeightInput): Map<string, number> {
         const useSubtree = mode === 'cumulative' || (expanded.has(tag) && childrenInRange.length > 0);
 
         if (useSubtree) {
-          const descendantsInRange = [...model.descendants(tag)].filter(desc => resolved.range.has(desc));
+          const descendantsInRange = descendantsInRangeOf(tag);
           tagCount = directTagEdges + descendantsInRange.length;
           linkCount = directNotes ? unionNoteCount([tag, ...descendantsInRange], resolved.idOf, directNotes) : 0;
         } else {

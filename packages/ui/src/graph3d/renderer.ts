@@ -124,6 +124,7 @@ const SPRING_MS = 450;
 const FADED_NODE = 0.2;
 const TEXT_HEIGHT = 2.2;
 const FONT_SIZE = 48;
+const MAX_CACHED_LABELS = 400;
 
 /**
  * Shared interactive 3D force-directed graph canvas built on `3d-force-graph` + Three.js.
@@ -162,6 +163,7 @@ export class ForceGraph3DCanvas {
   private readonly arrowDirection = new Vector3();
   private readonly tmpColor = new Color();
   private readonly visuals = new Map<string, NodeVisuals>();
+  private readonly labelOrder = new Map<string, SpriteText>();
   private readonly labelBase = new WeakMap<SpriteText, { x: number; y: number }>();
 
   private model: Ontology | undefined;
@@ -289,16 +291,28 @@ export class ForceGraph3DCanvas {
     this.clearNodeVisuals();
     this.nodesById.clear();
     this.links = [];
+    this.solid = [];
+    this.related = [];
+    this.pointed = [];
     this.resolved = undefined;
     this.base = undefined;
     this.data = undefined;
+    this.buildStatusText = '';
     this.lastFrame = undefined;
     this.hoverId = undefined;
     this.centeredTag = undefined;
     this.moved = false;
+    this.dotsDirty = true;
+    this.linksDirty = true;
+    this.labelsDirty = true;
+    this.linkPositions = new Float64Array(0);
     this.homes.clear();
     this.springs.clear();
-    this.graph?.graphData({ nodes: [], links: [] });
+    if (this.graph) {
+      this.graph.graphData({ nodes: [], links: [] });
+      this.buildDots();
+      this.buildLinks();
+    }
   }
 
   refreshTheme(theme: GraphThemeColors, font: string): void {
@@ -428,9 +442,9 @@ export class ForceGraph3DCanvas {
     this.applyForces();
 
     if (reshaped) {
-      this.hasShape = true;
       this.links = built.links;
       if (this.graph) {
+        this.hasShape = true;
         this.graph.graphData({ nodes: built.nodes, links: built.links });
         this.buildDots();
         this.buildLinks();
@@ -605,6 +619,7 @@ export class ForceGraph3DCanvas {
     this.cylinder = undefined;
     this.thickLinkMaterial = undefined;
     this.visuals.clear();
+    this.labelOrder.clear();
     this.nodesById.clear();
     this.links = [];
     this.solid = [];
@@ -749,6 +764,7 @@ export class ForceGraph3DCanvas {
       if (event.buttons) this.flyDest = undefined;
     };
     const onDocPointerUp = (event: PointerEvent): void => {
+      if (!this.visible) return;
       if (!event.isTrusted && event.pointerType === 'touch') {
         event.stopImmediatePropagation();
       }
@@ -791,10 +807,27 @@ export class ForceGraph3DCanvas {
     if (!visual) return;
     this.visuals.delete(id);
     visual.dot?.removeFromParent();
-    if (visual.label) {
-      visual.label.removeFromParent();
-      visual.label.material.map?.dispose();
-      visual.label.material.dispose();
+    this.disposeLabel(id, visual);
+  }
+
+  private disposeLabel(id: string, visual: NodeVisuals): void {
+    const label = visual.label;
+    if (!label) return;
+    delete visual.label;
+    this.labelOrder.delete(id);
+    label.removeFromParent();
+    label.material.map?.dispose();
+    label.material.dispose();
+  }
+
+  private evictHiddenLabels(): void {
+    if (this.labelOrder.size <= MAX_CACHED_LABELS) return;
+    for (const [id, label] of this.labelOrder) {
+      if (this.labelOrder.size <= MAX_CACHED_LABELS) break;
+      if (label.visible) continue;
+      const visual = this.visuals.get(id);
+      if (visual) this.disposeLabel(id, visual);
+      else this.labelOrder.delete(id);
     }
   }
 
@@ -816,12 +849,26 @@ export class ForceGraph3DCanvas {
 
   private ensureLabel(node: ThreeNode): SpriteText | undefined {
     const visual = this.visuals.get(node.id);
-    if (visual?.label) return visual.label;
+    if (visual?.label) {
+      this.labelOrder.delete(node.id);
+      this.labelOrder.set(node.id, visual.label);
+      return visual.label;
+    }
     const group = visual?.dot?.parent;
     if (!visual || !group) return undefined;
     const label = new SpriteText(node.name, TEXT_HEIGHT, this.theme.text);
-    label.fontFace = this.font;
-    label.fontSize = FONT_SIZE;
+    // Avoid two extra Canvas2D repaints in three-spritetext@1.10.0 when both fontFace and fontSize differ from defaults.
+    if (label.fontFace !== this.font || label.fontSize !== FONT_SIZE) {
+      const raw = label as unknown as { _fontFace?: string; _fontSize?: number; _genCanvas?: () => void };
+      if (typeof raw._genCanvas === 'function' && '_fontFace' in raw && '_fontSize' in raw) {
+        raw._fontFace = this.font;
+        raw._fontSize = FONT_SIZE;
+        raw._genCanvas();
+      } else {
+        label.fontFace = this.font;
+        label.fontSize = FONT_SIZE;
+      }
+    }
     label.material.depthWrite = false;
     label.material.transparent = true;
     label.center.set(0.5, 1);
@@ -830,6 +877,8 @@ export class ForceGraph3DCanvas {
     label.position.set(0, -(node.radius + 0.6), 0);
     group.add(label);
     visual.label = label;
+    this.labelOrder.set(node.id, label);
+    this.evictHiddenLabels();
     return label;
   }
 
@@ -939,6 +988,9 @@ export class ForceGraph3DCanvas {
       object.geometry = new BufferGeometry();
       object.geometry.setAttribute('position', new BufferAttribute(new Float32Array(list.length * 6), 3));
       object.geometry.setAttribute('color', new BufferAttribute(new Float32Array(list.length * 6), 3));
+      if (object === this.dashes) {
+        object.geometry.setAttribute('lineDistance', new BufferAttribute(new Float32Array(list.length * 2), 1));
+      }
     }
     if (this.arrows) {
       scene.remove(this.arrows);
@@ -953,15 +1005,27 @@ export class ForceGraph3DCanvas {
     if (this.thickLinks) {
       scene.remove(this.thickLinks);
       this.thickLinks.dispose();
+      this.thickLinks = undefined;
     }
-    this.thickLinks = new InstancedMesh(this.cylinder, this.thickLinkMaterial, Math.max(1, this.links.length));
-    this.thickLinks.count = this.links.length;
-    this.thickLinks.frustumCulled = false;
-    this.thickLinks.raycast = () => {};
-    scene.add(this.thickLinks);
+    if ((this.state?.display.linkThickness ?? 1) > 1) {
+      this.ensureThickLinks();
+    }
 
     this.linksDirty = true;
     this.placeLinks();
+  }
+
+  private ensureThickLinks(): InstancedMesh<CylinderGeometry, MeshLambertMaterial> | undefined {
+    const scene = this.graph?.scene();
+    if (!scene || !this.cylinder || !this.thickLinkMaterial) return undefined;
+    if (!this.thickLinks) {
+      this.thickLinks = new InstancedMesh(this.cylinder, this.thickLinkMaterial, Math.max(1, this.links.length));
+      this.thickLinks.count = this.links.length;
+      this.thickLinks.frustumCulled = false;
+      this.thickLinks.raycast = () => {};
+      scene.add(this.thickLinks);
+    }
+    return this.thickLinks;
   }
 
   private syncLinkAppearance(): void {
@@ -1006,16 +1070,17 @@ export class ForceGraph3DCanvas {
     }
     if (!changed) return false;
     this.linksDirty = false;
-    this.syncLinkAppearance();
-
     const thickness = this.state?.display.linkThickness ?? 1;
     const thick = thickness > 1;
+    const thickLinks = thick ? this.ensureThickLinks() : undefined;
+    this.syncLinkAppearance();
+
     const arrowScale = thick ? 1 + (thickness - 1) * 0.15 : 1;
     const endAt = (end: string | ThreeNode) =>
       (typeof end === 'string' ? this.nodesById.get(end) : end) ?? { x: 0, y: 0, z: 0, radius: 0 };
     const placed = this.arrowTransform;
 
-    if (thick && this.thickLinks) {
+    if (thick && thickLinks) {
       const baseRadius = 0.08 + (thickness - 1) * 0.12;
       this.links.forEach((link, index) => {
         const from = endAt(link.source);
@@ -1042,9 +1107,9 @@ export class ForceGraph3DCanvas {
           placed.scale.set(radius, length, radius);
         }
         placed.updateMatrix();
-        this.thickLinks!.setMatrixAt(index, placed.matrix);
+        thickLinks.setMatrixAt(index, placed.matrix);
       });
-      this.thickLinks.instanceMatrix.needsUpdate = true;
+      thickLinks.instanceMatrix.needsUpdate = true;
     } else {
       for (const [object, list] of [
         [this.lines, this.solid],
@@ -1052,21 +1117,31 @@ export class ForceGraph3DCanvas {
       ] as const) {
         const position = object.geometry.getAttribute('position') as BufferAttribute;
         const values = position.array as Float32Array;
+        const distances = object === this.dashes ? object.geometry.getAttribute('lineDistance') as BufferAttribute | undefined : undefined;
+        const distValues = distances?.array as Float32Array | undefined;
         list.forEach((link, index) => {
           const from = endAt(link.source);
           const to = endAt(link.target);
+          const fx = from.x ?? 0;
+          const fy = from.y ?? 0;
+          const fz = from.z ?? 0;
+          const tx = to.x ?? 0;
+          const ty = to.y ?? 0;
+          const tz = to.z ?? 0;
           const pos = index * 6;
-          values[pos] = from.x ?? 0;
-          values[pos + 1] = from.y ?? 0;
-          values[pos + 2] = from.z ?? 0;
-          values[pos + 3] = to.x ?? 0;
-          values[pos + 4] = to.y ?? 0;
-          values[pos + 5] = to.z ?? 0;
+          values[pos] = fx;
+          values[pos + 1] = fy;
+          values[pos + 2] = fz;
+          values[pos + 3] = tx;
+          values[pos + 4] = ty;
+          values[pos + 5] = tz;
+          if (distValues) {
+            distValues[index * 2] = 0;
+            distValues[index * 2 + 1] = Math.hypot(tx - fx, ty - fy, tz - fz);
+          }
         });
         position.needsUpdate = true;
-      }
-      if (this.related.length) {
-        this.dashes.computeLineDistances();
+        if (distances) distances.needsUpdate = true;
       }
     }
 
@@ -1100,12 +1175,15 @@ export class ForceGraph3DCanvas {
     this.syncLinkAppearance();
     const color = this.tmpColor;
     const thick = (this.state?.display.linkThickness ?? 1) > 1;
-    if (thick && this.thickLinks) {
-      this.links.forEach((link, index) => {
-        color.set(linkColor3D(link, this.highlight, this.theme, true));
-        this.thickLinks!.setColorAt(index, color);
-      });
-      if (this.thickLinks.instanceColor) this.thickLinks.instanceColor.needsUpdate = true;
+    if (thick) {
+      const thickLinks = this.ensureThickLinks();
+      if (thickLinks) {
+        this.links.forEach((link, index) => {
+          color.set(linkColor3D(link, this.highlight, this.theme, true));
+          thickLinks.setColorAt(index, color);
+        });
+        if (thickLinks.instanceColor) thickLinks.instanceColor.needsUpdate = true;
+      }
     } else {
       for (const [object, list] of [
         [this.lines, this.solid],

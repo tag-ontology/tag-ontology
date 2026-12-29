@@ -49,6 +49,7 @@ export interface ContextMenuItem {
   icon?: UiIconName;
   danger?: boolean;
   checked?: boolean;
+  heading?: boolean;
   separatorBefore?: boolean;
   action: () => void | Promise<void>;
 }

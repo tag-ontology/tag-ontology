@@ -1,11 +1,16 @@
 import { getLocale, paletteGroups, paletteSelection, t, type ViewSettings } from 'tag-ontology/view';
-import type { GraphHostAdapter } from '../adapter.ts';
+import type { ContextMenuItem, GraphHostAdapter } from '../adapter.ts';
 import { clearEl, createEl, createIconButton } from '../dom.ts';
 
 export interface LegendCallbacks {
   choosePalette(key: string): void;
   setColor(depth: number, color: string): void;
   savePalette(): void;
+}
+
+export interface GraphLegendOptions {
+  /** Delegate the palette selector menu to `adapter.showContextMenu` instead of the built-in DOM menu. */
+  useAdapterMenu?: boolean;
 }
 
 const MIN_VISIBLE_LEVELS = 8;
@@ -19,17 +24,20 @@ export class GraphLegend {
   private stopMenu: (() => void) | undefined;
 
   private readonly elRoot: HTMLElement;
-  private readonly adapter: Pick<GraphHostAdapter, 'renderIcon' | 'setTooltip'>;
+  private readonly adapter: Pick<GraphHostAdapter, 'renderIcon' | 'setTooltip'> & Partial<Pick<GraphHostAdapter, 'showContextMenu'>>;
   private readonly callbacks: LegendCallbacks;
+  private readonly useAdapterMenu: boolean;
 
   constructor(
     elRoot: HTMLElement,
-    adapter: Pick<GraphHostAdapter, 'renderIcon' | 'setTooltip'>,
+    adapter: Pick<GraphHostAdapter, 'renderIcon' | 'setTooltip'> & Partial<Pick<GraphHostAdapter, 'showContextMenu'>>,
     callbacks: LegendCallbacks,
+    options?: GraphLegendOptions,
   ) {
     this.elRoot = elRoot;
     this.adapter = adapter;
     this.callbacks = callbacks;
+    this.useAdapterMenu = Boolean(options?.useAdapterMenu);
   }
 
   render(settings: ViewSettings): void {
@@ -122,10 +130,32 @@ export class GraphLegend {
     selected: string,
   ): void {
     this.closeMenu();
+    const rect = anchor.getBoundingClientRect();
+    if (this.useAdapterMenu && this.adapter.showContextMenu) {
+      const items: ContextMenuItem[] = [];
+      for (const group of groups) {
+        if (!group.options.length) continue;
+        items.push({ label: group.label, heading: true, action: () => {} });
+        for (const option of group.options) {
+          items.push({
+            label: option.label,
+            checked: option.value === selected,
+            action: () => { this.callbacks.choosePalette(option.value); },
+          });
+        }
+      }
+      items.push({
+        label: t('legend.saveCopy'),
+        icon: 'bookmark-plus',
+        separatorBefore: true,
+        action: () => { this.callbacks.savePalette(); },
+      });
+      this.adapter.showContextMenu({ clientX: rect.left, clientY: rect.bottom, anchor }, items);
+      return;
+    }
     const doc = this.elRoot.ownerDocument;
     const win = doc.defaultView;
     const menu = createEl(doc.body, 'div', { cls: 'tag-ontology-menu', attrs: { role: 'menu' } });
-    const rect = anchor.getBoundingClientRect();
     menu.style.setProperty('left', `${Math.max(8, rect.left)}px`);
     menu.style.setProperty('bottom', `${Math.max(8, (win?.innerHeight ?? 600) - rect.top + 6)}px`);
 
@@ -192,8 +222,10 @@ export class GraphLegend {
     const overlay = this.elRoot.parentElement;
     if (!overlay) return;
     this.fitOverlay(overlay);
-    if (!this.ro && typeof ResizeObserver !== 'undefined') {
-      this.ro = new ResizeObserver(() => {
+    const RO = (overlay.ownerDocument.defaultView as (Window & { ResizeObserver?: typeof ResizeObserver }) | null)?.ResizeObserver
+      ?? (typeof ResizeObserver !== 'undefined' ? ResizeObserver : undefined);
+    if (!this.ro && RO) {
+      this.ro = new RO(() => {
         if (overlay.isConnected) this.fitOverlay(overlay);
       });
       this.ro.observe(overlay);

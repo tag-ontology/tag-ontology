@@ -98,8 +98,6 @@ export function facetColors(facets: Iterable<string>): Map<string, string> {
   return new Map([...new Set(facets)].sort().map((facet, i) => [facet, FACET_PALETTE[i % FACET_PALETTE.length]!]));
 }
 
-export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
-
 export { formatRelativeTime as relativeTime } from './i18n/index.ts';
 
 // A group holds every note tagged directly with its tag that isn't a card on the canvas: notes tagged later join it, and a note

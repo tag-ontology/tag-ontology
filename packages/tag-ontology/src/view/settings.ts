@@ -1,3 +1,4 @@
+import { fold } from '../core/guards.ts';
 import { DICTIONARY_LOCATIONS } from '../core/locations.ts';
 import { PALETTE, PALETTE_PRESETS, paletteFor, samePalette } from './colors.ts';
 import { FOCUS_MODES, focusFlagsFromMode, focusModeFromLegacy, type FocusMode } from './focus-mode.ts';
@@ -89,9 +90,11 @@ function hasControlChar(text: string, allowDel = false): boolean {
 
 export function isValidDictionaryPath(path: string, configDir: string): boolean {
   const parts = path.split('/');
+  const pathLower = path.toLowerCase();
+  const cfg = configDir.replace(/\/+$/, '').toLowerCase();
   return path.endsWith('.json') && !path.includes('\\') && !path.includes(':') && !hasControlChar(path, true)
     && !parts.some((part) => part === '' || part === '.' || part === '..')
-    && !path.startsWith(`${configDir}/`) && parts[0] !== '.git';
+    && !(cfg && (pathLower === cfg || pathLower.startsWith(`${cfg}/`))) && parts[0]!.toLowerCase() !== '.git';
 }
 
 function paletteOr(value: unknown, fallback: readonly string[]): string[] {
@@ -166,7 +169,7 @@ export function sanitizeViewSettings(raw: unknown, configDir: string): ViewSetti
   const savedEntries: unknown[] = Array.isArray(value.savedHierarchyPalettes) ? value.savedHierarchyPalettes : [];
   for (const entry of savedEntries) {
     if (!entry || typeof entry !== 'object' || !('name' in entry) || !('colors' in entry) || !isPaletteName(entry.name)) continue;
-    const name = entry.name.trim(), colors = paletteOr(entry.colors, []), key = name.toLowerCase();
+    const name = entry.name.trim(), colors = paletteOr(entry.colors, []), key = fold(name);
     if (!colors.length || names.has(key)) continue;
     names.add(key); savedHierarchyPalettes.push({ name, colors });
   }

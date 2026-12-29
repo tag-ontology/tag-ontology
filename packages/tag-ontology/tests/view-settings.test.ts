@@ -68,8 +68,20 @@ test('rejects dictionary paths outside the allowed vault scope', () => {
 
 test('rejects paths inside a custom config folder', () => {
   assert.equal(isValidDictionaryPath('.config/tags.json', '.config'), false);
+  assert.equal(isValidDictionaryPath('.Config/tags.json', '.config'), false);
+  assert.equal(isValidDictionaryPath('.GIT/tags.json', '.obsidian'), false);
   assert.equal(isValidDictionaryPath('.obsidian/tags.json', '.config'), true);
   assert.equal(isValidDictionaryPath('.configs/tags.json', '.config'), true);
+});
+
+test('deduplicates saved palette names across NFC and NFD forms', () => {
+  const settings = sanitizeViewSettings({
+    savedHierarchyPalettes: [
+      { name: '한글'.normalize('NFD'), colors: ['#111111'] },
+      { name: '한글', colors: ['#222222'] },
+    ],
+  }, '.obsidian');
+  assert.equal(settings.savedHierarchyPalettes.length, 1);
 });
 
 test('reads the CSS colors a theme gives back as hex', () => {
