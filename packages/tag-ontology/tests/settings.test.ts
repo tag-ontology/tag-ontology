@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { findVault, inDocs, isProject, parseVaultSettings, planOverlayRename, readProjectSettings, readVaultSettings, realPlace, scan, SettingsError, VAULT_DEFAULTS, vaultLayout, writeAll } from '../src/vault/index.ts';
@@ -52,6 +52,48 @@ for (const disk of DISKS) test(`the vault of a command is found (${disk})`, t =>
   assert.throws(() => find(project, { TOW_VAULT: join(at, 'gone') }), /does not exist/);
   write(home, { '.tow/config.json': { kind: 'user', vault: 'relative' } });
   assert.throws(() => find(project), /invalid user config/);
+});
+
+test('settings that can not be read never lead to another vault', t => {
+  const at = realPlace(folder(t)), home = join(at, 'home'), other = write(join(at, 'other'), { 'tow/config.json': { kind: 'vault' } });
+  write(home, { '.tow/config.json': { kind: 'user', vault: other } });
+  const find = (root: string) => findVault({ cwd: join(root, 'notes'), home, env: {} });
+  const broken = (name: string, files: Record<string, unknown>) => write(join(at, name), { ...files, 'notes/a.md': 'x' });
+  for (const [i, file] of ['tow/config.json', '.tow/config.json'].entries()) {
+    // Another encoding: the vault is known, and reading its settings says why they can't be used.
+    const encoded = broken(`encoded${i}`, { [file]: '' });
+    writeFileSync(join(encoded, file), Buffer.from('{"kind": "vault", "inbox": "\xb0\xa1"}', 'latin1'));
+    assert.equal(find(encoded)?.root, encoded);
+    assert.throws(() => readVaultSettings(encoded), /not UTF-8 text/);
+    const cut = broken(`cut${i}`, { [file]: '{"kind": "vault", "inbox": ' });
+    assert.throws(() => find(cut), (error: Error) => error instanceof SettingsError && error.message.includes(`${join(cut, file)} is there but can't be read`));
+    // Nor when it is the vault that the user named or connected.
+    assert.throws(() => findVault({ cwd: at, home, env: {}, root: cut }), /can't be read/);
+    assert.throws(() => findVault({ cwd: at, home, env: { TOW_VAULT: cut } }), /can't be read/);
+  }
+  // Broken settings that nothing uses stop nobody: those of an older version beside the new ones, and tow/ in a project.
+  const moved = broken('moved', { 'tow/config.json': { kind: 'vault' }, '.tow/config.json': '{"kind": "vault",' });
+  assert.equal(find(moved)?.root, moved);
+  assert.equal(find(broken('tool', { '.tow/config.json': { kind: 'project' }, 'tow/config.json': '{' }))?.root, other);
+  assert.equal(find(broken('directory', { 'tow/config.json/x': '' }))?.root, other);
+  // Something else named tow, in the folder or above it, such as the launcher ~/.local/bin/tow.
+  for (const files of [{ tow: 'a script' }, { '.tow': 'a file' }, { 'tow/config.json': '{ // of another tool\n}' }]) assert.equal(find(broken(String(Math.random()), files))?.root, other);
+  // A vault shows by its other files when its settings say nothing, also when it is a project too.
+  for (const files of [
+    { 'tow/config.json': '', 'tow/tags.md': '' }, { '.tow/config.json': '', '.tow/categories.md': '' },
+    { 'tow/config.json': '', 'tow/tag-dictionary.json': '{}', '.tow/config.json': { kind: 'project' } }, { 'tow/config.json': '\ufeff{"kind": "vault"}' },
+  ]) assert.throws(() => find(broken(String(Math.random()), files)), SettingsError, JSON.stringify(files));
+  if (process.platform !== 'win32') {
+    const unplugged = broken('unplugged', { 'tow/tags.md': '' });
+    symlinkSync(join(at, 'gone.json'), join(unplugged, 'tow/config.json'));
+    assert.throws(() => find(unplugged), /can't be read/);
+  }
+  // A project in another encoding is still one. One with broken settings is not a vault, and has the connected one.
+  const project = broken('project', { '.tow/config.json': '' });
+  writeFileSync(join(project, '.tow/config.json'), Buffer.from('{"kind": "project", "docs": ["\xb0\xa1"]}', 'latin1'));
+  assert.equal(isProject(project), true);
+  assert.throws(() => readProjectSettings(project), /not UTF-8 text/);
+  assert.equal(find(broken('cut project', { '.tow/config.json': '{"kind": "project", ' }))?.root, other);
 });
 
 test('a project says which documents it has', t => {

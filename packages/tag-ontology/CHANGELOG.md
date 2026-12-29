@@ -2,6 +2,14 @@
 
 Changes to the `tag-ontology` package (library and CLI). The [CLI contract](https://github.com/tag-ontology/tag-ontology/blob/main/docs/cli.md) defines every command, field and exit code.
 
+## 0.9.1 — 2026-12-29
+
+### Fixed
+
+- **Vault settings that can't be read:** `findVault` passed over a vault whose `config.json` is not UTF-8 or is broken, and answered with the user's other vault. It now stops and names the file, when that folder is known to be a vault by `"kind": "vault"` or by the dictionaries and rules beside the settings. The command line was not affected.
+
+[Full changelog](https://github.com/tag-ontology/tag-ontology/compare/tag-ontology-0.9.0...tag-ontology-0.9.1)
+
 ## 0.9.0 — 2026-12-29
 
 Moves the file code that TOW and the VS Code extension shared into `tag-ontology/vault`, and works on USB disks and network drives. The CLI's commands and exit codes are unchanged.

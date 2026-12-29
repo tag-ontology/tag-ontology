@@ -1,6 +1,6 @@
 // The settings that TOW keeps in a vault (tow/, or .tow/ and the root in older ones) and in a project (.tow/), and where the
 // user's vault is. The command line of this package uses none of it: which folders hold notes is up to its caller.
-import { existsSync, statSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, statSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { isRecord, isStringList } from '../core/guards.ts';
 import { isInside, isSamePlace, plainPath, realPlace, VaultError } from './place.ts';
@@ -38,9 +38,10 @@ const messageOf = (error: unknown): string => error instanceof Error ? error.mes
 const isMissing = (error: unknown): boolean => error instanceof Error && 'code' in error && error.code === 'ENOENT';
 const isFile = (path: string): boolean => { try { return statSync(path).isFile(); } catch { return false; } };
 
+// Also of a file in another encoding: it is still the settings of this folder, and reading them says what is wrong.
 function kindOf(folder: string): unknown {
   try {
-    const raw: unknown = JSON.parse(readText(join(folder, 'config.json')));
+    const raw: unknown = JSON.parse(readFileSync(join(folder, 'config.json'), 'utf8'));
     return isRecord(raw) ? raw.kind : undefined;
   } catch {
     return undefined;
@@ -60,6 +61,36 @@ export function vaultLayout(folder: string): VaultLayout {
     return isRecord(raw) && !Object.keys(raw).length ? 'plain' : 'legacy';
   } catch {
     return 'legacy';
+  }
+}
+
+// What only a vault has beside its settings. A project has a tag dictionary and tags.md in .tow/ too.
+const VAULT_FILES = {
+  tow: ['tag-dictionary.json', 'tags.md', 'category-dictionary.json', 'categories.md'],
+  '.tow': ['category-dictionary.json', 'categories.md'],
+} as const;
+
+// Throws when `folder` is a vault whose settings can't be read. Going on to another vault, or with the default folders,
+// would write to the wrong place and search notes that the user left out. Anything else named tow stops nobody, and a vault
+// in tow/ no longer uses .tow/.
+function requireReadable(folder: string): void {
+  if (kindOf(join(folder, 'tow')) === 'vault') return;
+  for (const [name, files] of Object.entries(VAULT_FILES)) {
+    const file = join(folder, name, 'config.json');
+    let text = '';
+    try {
+      text = readFileSync(file, 'utf8');
+      JSON.parse(text);
+    } catch (error) {
+      const code = error instanceof Error && 'code' in error ? error.code : '';
+      // No such file. A link that leads nowhere is one, since its disk can be unplugged.
+      if (code === 'ENOTDIR' || code === 'EISDIR' || code === 'ENOENT' && !lstatSync(file, { throwIfNoEntry: false })) continue;
+      // What a closed folder holds can't be known.
+      const closed = (code === 'EACCES' || code === 'EPERM') && !existsSync(file);
+      if (!closed && !/"kind"\s*:\s*"vault"/.test(text) && !files.some(item => existsSync(join(folder, name, item)))) continue;
+      const why = text.startsWith('\ufeff') ? 'it starts with a byte order mark (BOM); save it as UTF-8 without one' : `${messageOf(error)}; correct it first`;
+      throw new SettingsError(`${file} is there but can't be read as the settings of a vault: ${why}`, { cause: error });
+    }
   }
 }
 
@@ -117,10 +148,14 @@ export function findVault({ cwd, home, env, root }: VaultQuery): FoundVault | nu
   const found = (value: string, source: FoundVault['source']): FoundVault => {
     const place = realPlace(resolve(cwd, value.replace(/^~(?=$|[\\/])/, () => home)));
     if (!statSync(place, { throwIfNoEntry: false })?.isDirectory()) throw new SettingsError(`configured vault does not exist or is not a directory: ${place}`);
+    requireReadable(place);
     return { root: place, layout: vaultLayout(place), source };
   };
   if (root !== undefined) return found(root, 'root');
-  for (const folder of foldersUp(cwd, home)) if (vaultLayout(folder) !== 'plain') return found(folder, 'ancestor');
+  for (const folder of foldersUp(cwd, home)) {
+    requireReadable(folder);
+    if (vaultLayout(folder) !== 'plain') return found(folder, 'ancestor');
+  }
   if (env.TOW_VAULT) return found(env.TOW_VAULT, 'TOW_VAULT');
   const connected = userVault(home);
   return connected === null ? null : found(connected, 'user');
