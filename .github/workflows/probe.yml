@@ -12,15 +12,16 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-      - shell: pwsh
+      - name: disks
+        shell: pwsh
         run: |
-          $disk = New-VHD -Path "$env:RUNNER_TEMP\e.vhdx" -SizeBytes 200MB -ErrorAction SilentlyContinue
-          if (-not $disk) { "create vdisk file=`"$env:RUNNER_TEMP\e.vhdx`" maximum=200`nselect vdisk file=`"$env:RUNNER_TEMP\e.vhdx`"`nattach vdisk`ncreate partition primary`nformat fs=exfat quick label=TEX`nassign letter=X" | Out-File -Encoding ascii "$env:RUNNER_TEMP\d.txt"; diskpart /s "$env:RUNNER_TEMP\d.txt" }
+          "create vdisk file=`"$env:RUNNER_TEMP\e.vhd`" maximum=300`nselect vdisk file=`"$env:RUNNER_TEMP\e.vhd`"`nattach vdisk`ncreate partition primary`nformat fs=exfat quick label=TEX`nassign letter=X`nexit" | Out-File -Encoding ascii "$env:RUNNER_TEMP\d.txt"; diskpart /s "$env:RUNNER_TEMP\d.txt"
           New-Item -ItemType Directory C:\shared | Out-Null
           New-SmbShare -Name shared -Path C:\shared -FullAccess Everyone | Out-Null
           net use Z: \\localhost\shared
-          Get-PSDrive -PSProvider FileSystem
-          node packages/tag-ontology/scripts/probe.mjs C:\shared X:\ Z:\ \\localhost\shared
+      - name: probe
+        shell: pwsh
+        run: node packages/tag-ontology/scripts/probe.mjs X:\ Z:\ \\localhost\shared
   linux:
     runs-on: ubuntu-latest
     steps:
