@@ -83,24 +83,31 @@ test('settings that can not be read never lead to another vault', t => {
     { 'tow/config.json': '', 'tow/tags.md': '' }, { '.tow/config.json': '', '.tow/categories.md': '' },
     { 'tow/config.json': '', 'tow/tag-dictionary.json': '{}', '.tow/config.json': { kind: 'project' } }, { 'tow/config.json': '\ufeff{"kind": "vault"}' },
   ]) assert.throws(() => find(broken(String(Math.random()), files)), SettingsError, JSON.stringify(files));
-  // Valid JSON with a missing or wrong kind beside vault files is still a broken vault, while a project or another tool passes.
+  // Valid JSON with a missing or wrong kind beside vault files is still a broken vault, while a project, user config or another tool passes.
   for (const files of [
     { 'tow/config.json': { scope: 'vault' }, 'tow/tag-dictionary.json': '{}' },
     { 'tow/config.json': { kind: 'vaul' }, 'tow/tag-dictionary.json': '{}' },
     { 'tow/config.json': {}, 'tow/tag-dictionary.json': '{}' },
-    { 'tow/config.json': [], 'tow/tag-dictionary.json': '{}' },
     { '.tow/config.json': {}, '.tow/categories.md': '' },
   ]) assert.throws(() => find(broken(String(Math.random()), files)), /kind: must be "vault"/, JSON.stringify(files));
+  for (const raw of [[], null, 'x', 42]) {
+    assert.throws(() => find(broken(String(Math.random()), { 'tow/config.json': JSON.stringify(raw), 'tow/tag-dictionary.json': '{}' })), /must be a JSON object/, JSON.stringify(raw));
+  }
   assert.equal(find(broken('proj-cats', { '.tow/config.json': { kind: 'project' }, '.tow/categories.md': '' }))?.root, other);
+  const userHome = broken('user-cats', { '.tow/config.json': { kind: 'user', vault: other }, '.tow/categories.md': '' });
+  assert.equal(findVault({ cwd: userHome, home: userHome, env: {}, root: userHome })?.layout, 'plain');
+  assert.equal(find(broken('dir-tags', { 'tow/config.json': {}, 'tow/tags.md/x': '' }))?.root, other);
   for (const files of [{ 'tow/config.json': { other: 1 } }, { 'tow/config.json': { kind: 'project' } }]) {
     assert.equal(find(broken(String(Math.random()), files))?.root, other);
   }
-  // UTF-16LE and UTF-16BE settings without sibling files are still caught.
-  for (const [name, bytes] of [
-    ['utf16le', Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('{"kind":"vault"}', 'utf16le')])],
-    ['utf16be', Buffer.concat([Buffer.from([0xfe, 0xff]), Buffer.from('{"kind":"vault"}', 'utf16le').swap16()])],
+  // UTF-16LE/BE settings without sibling files, BOM-only UTF-16LE beside a dictionary, and truncated Latin-1 are reported as non-UTF-8.
+  for (const [name, bytes, extra] of [
+    ['utf16le', Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('{"kind":"vault"}', 'utf16le')]), {}],
+    ['utf16be', Buffer.concat([Buffer.from([0xfe, 0xff]), Buffer.from('{"kind":"vault"}', 'utf16le').swap16()]), {}],
+    ['utf16le-bom', Buffer.from([0xff, 0xfe]), { 'tow/tag-dictionary.json': '{}' }],
+    ['latin1-cut', Buffer.from('{"kind":"vault","inbox":"\xb0\xa1"', 'latin1'), {}],
   ] as const) {
-    const dir = broken(name, { 'tow/config.json': '' });
+    const dir = broken(name, { 'tow/config.json': '', ...extra });
     writeFileSync(join(dir, 'tow/config.json'), bytes);
     assert.throws(() => find(dir), /not UTF-8 text/, name);
   }
