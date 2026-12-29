@@ -4,5 +4,7 @@ export * from './dictionary-file.ts';
 export * from './frontmatter.ts';
 export * from './links.ts';
 export * from './overlay.ts';
+export * from './place.ts';
 export * from './rewrite.ts';
 export * from './scan.ts';
+export * from './write.ts';

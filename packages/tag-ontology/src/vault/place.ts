@@ -1,0 +1,89 @@
+// Where a path leads, on any disk: links, other spellings of a folder, and names that a disk writes in another form.
+import { lstatSync, readdirSync, readlinkSync, realpathSync, statSync } from 'node:fs';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+
+// The path without links, also when its end, or what a link leads to, does not exist yet. It keeps the drive or share it
+// was given by: on Windows the native name would turn Z: into the server's path.
+export function realPlace(path: string, links = 40): string {
+  const full = resolve(path);
+  try { return realpathSync(full); } catch { /* Something on the way is missing. */ }
+  const folder = dirname(full);
+  if (folder === full) return full;
+  const at = join(realPlace(folder, links), basename(full));
+  let target: string;
+  try { target = readlinkSync(at); } catch { return at; }
+  return links > 0 ? realPlace(resolve(dirname(at), target), links - 1) : at;
+}
+
+// The number the disk has for a file or folder. It is the same by every name (d: and D:, RUNNER~1, Z: and \\server\share).
+// null when there is none; some network disks answer 0.
+function idOf(path: string): string | null {
+  try {
+    const { dev, ino } = statSync(path, { bigint: true });
+    return ino === 0n ? null : `${String(dev)}:${String(ino)}`;
+  } catch {
+    return null;
+  }
+}
+
+export function isSamePlace(a: string, b: string): boolean {
+  const [one, two] = [idOf(a), idOf(b)];
+  // `relative` ignores case on Windows.
+  return one !== null && two !== null ? one === two : relative(realPlace(a), realPlace(b)) === '';
+}
+
+// Whether `path` lies in `root` or is it, with every link on its way followed.
+export function isInside(root: string, path: string): boolean {
+  for (let at = realPlace(path); ; at = dirname(at)) {
+    if (isSamePlace(at, root)) return true;
+    if (dirname(at) === at) return false;
+  }
+}
+
+// The first link on the way from `root` to `path`, relative to `root`; null when there is none.
+export function linkBetween(root: string, path: string): string | null {
+  let at = root;
+  for (const part of relative(root, path).split(sep)) {
+    at = join(at, part);
+    if (lstatSync(at, { throwIfNoEntry: false })?.isSymbolicLink()) return posixPath(relative(root, at));
+  }
+  return null;
+}
+
+export const posixPath = (path: string): string => path.split(sep).join('/');
+
+// ---- Names. macOS writes 한글.md on USB disks (exFAT, FAT) as decomposed letters, and Git, editors and stored paths have
+// the composed ones. Both open the file there, so the composed name is used wherever it names the same file. On Linux they
+// can be two files, and each keeps its own name.
+
+// `name` of an entry of `folder`, composed when that names the same entry.
+export function plainName(folder: string, name: string): string {
+  const composed = name.normalize('NFC');
+  if (composed === name) return name;
+  const id = idOf(join(folder, name));
+  return id !== null && id === idOf(join(folder, composed)) ? composed : name;
+}
+
+// The same for each part of a path below `root`, with / between them.
+export function plainPath(root: string, path: string): string {
+  if (path === path.normalize('NFC')) return path;
+  const parts: string[] = [];
+  for (const part of path.split('/')) parts.push(plainName(join(root, ...parts), part));
+  return parts.join('/');
+}
+
+// Whether a file is there by exactly this name, also on a disk that takes a.md for A.md.
+export function hasFile(root: string, path: string): boolean {
+  let folder = root;
+  for (const part of path.split('/')) {
+    let entries: string[];
+    try { entries = readdirSync(folder); } catch { return false; }
+    if (!entries.includes(part) && !entries.some(entry => entry.normalize('NFC') === part && plainName(folder, entry) === part)) return false;
+    folder = join(folder, part);
+  }
+  return statSync(folder, { throwIfNoEntry: false })?.isFile() ?? false;
+}
+
+// Whether `path` is a path below a root as TOW stores it: relative, with /, and without . and ..
+export const isStoredPath = (path: string): boolean =>
+  path !== '' && !isAbsolute(path) && !/^[A-Za-z]:\//.test(path) && !path.includes('\\') && !path.split('/').some(part => !part || part === '.' || part === '..');

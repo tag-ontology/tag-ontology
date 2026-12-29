@@ -4,6 +4,7 @@ import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { isRecord, isStringList } from '../core/guards.ts';
 import { issue, type Issue } from '../core/validate.ts';
 import { cleanTags } from './frontmatter.ts';
+import { plainName, plainPath } from './place.ts';
 
 // A malformed overlay file or note path inside one, which the CLI reports as wrong usage.
 export class OverlayError extends Error {}
@@ -20,7 +21,7 @@ export function readOverlay(root: string, files: readonly string[]): Map<string,
     }
     if (!isRecord(raw)) throw new OverlayError(`${path}: expected an object mapping note paths to { tags: string[] }.`);
     for (const [key, value] of Object.entries(raw)) {
-      const notePath = key.replace(/^\.\//, '');
+      const notePath = plainPath(root, key.replace(/^\.\//, ''));
       if (isAbsolute(key) || /^[A-Za-z]:\//.test(key) || key.includes('\\') || notePath.split('/').some(part => !part || part === '.' || part === '..')) {
         throw new OverlayError(`${path}: invalid overlay note path ${key}.`);
       }
@@ -52,7 +53,7 @@ export function overlayIssues(root: string, overlay: Map<string, string[]>, scan
         if (error instanceof Error && 'code' in error && (error.code === 'ENOENT' || error.code === 'ENOTDIR')) { exists = false; break; }
         throw error;
       }
-      if (!entries.includes(part)) { exists = false; break; }
+      if (!entries.includes(part) && !entries.some(entry => plainName(parent, entry) === part)) { exists = false; break; }
       parent = resolve(parent, part);
     }
     if (!exists) issues.push(issue('overlay-missing-note', `Overlay tags refer to missing file ${path}.`, { path }));

@@ -1,0 +1,76 @@
+import assert from 'node:assert/strict';
+import { mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import test, { type TestContext } from 'node:test';
+import { hasFile, isInside, isSamePlace, isStoredPath, linkBetween, plainPath, readOverlay, realPlace, scan } from '../src/vault/index.ts';
+import { DISKS, folder } from './disks.ts';
+
+for (const disk of DISKS) {
+  const at = (name: string, run: (root: string, context: TestContext) => void) => {
+    test(`${name} (${disk})`, context => { run(folder(context, disk), context); });
+  };
+  const link = (target: string, path: string): boolean => {
+    try { symlinkSync(target, path, 'junction'); return true; } catch { return false; }
+  };
+
+  at('a path is inside its folder, by every name of the folder', root => {
+    for (const name of ['a', 'ab', 'a/deep']) mkdirSync(join(root, name));
+    assert.ok(isInside(root, root) && isInside(root, join(root, 'a/deep')) && isInside(root, join(root, 'a/new/file.md')));
+    assert.ok(!isInside(join(root, 'a'), join(root, 'ab')) && !isInside(join(root, 'a'), root) && !isInside(join(root, 'a'), join(root, 'a/../ab/x')));
+    assert.ok(isSamePlace(join(root, 'a'), join(root, 'a/deep/..')) && !isSamePlace(join(root, 'a'), join(root, 'ab')));
+    const spellings = [realpathSync.native(root), ...process.platform === 'win32' ? [root.toUpperCase(), root.toLowerCase()] : []];
+    for (const other of spellings) {
+      assert.ok(isSamePlace(root, other), other);
+      assert.ok(isInside(other, join(root, 'a/x')) && isInside(root, join(other, 'a/x')), other);
+    }
+  });
+
+  at('links are followed, also those that lead nowhere yet', (root, context) => {
+    for (const name of ['in', 'in/real', 'out']) mkdirSync(join(root, name));
+    const inside = join(root, 'in');
+    if (!link(join(root, 'out'), join(inside, 'leaves'))) { context.skip('this disk has no links'); return; }
+    link(join(inside, 'real'), join(inside, 'stays'));
+    link(join(root, 'nothing'), join(inside, 'dangles'));
+    link(join(inside, 'later'), join(inside, 'waits'));
+    assert.deepEqual(['leaves', 'leaves/x.json', 'dangles', 'dangles/x.json', 'stays/x.json', 'waits/x.json'].map(path => isInside(inside, join(inside, path))), [false, false, false, false, true, true]);
+    assert.equal(linkBetween(inside, join(inside, 'leaves/deep/x.json')), 'leaves');
+    assert.equal(linkBetween(inside, join(inside, 'real/x.json')), null);
+    link(join(inside, 'b'), join(inside, 'a'));
+    link(join(inside, 'a'), join(inside, 'b'));
+    assert.equal(typeof realPlace(join(inside, 'a/x')), 'string', 'a circle of links ends');
+  });
+
+  at('a Korean name is one name, composed or not', root => {
+    const composed = '문서/한글 노트.md', loose = composed.normalize('NFD');
+    mkdirSync(join(root, '문서'));
+    writeFileSync(join(root, composed), '---\ntags: [rag]\n---\n');
+    assert.deepEqual(scan(root).notes.map(note => note.path), [composed]);
+    assert.deepEqual(scan(root, { paths: [composed] }).notes.map(note => note.path), [composed]);
+    assert.ok(hasFile(root, composed));
+    writeFileSync(join(root, 'tags.json'), JSON.stringify({ [composed]: { tags: ['ai'] } }));
+    assert.deepEqual([...readOverlay(root, ['tags.json'])], [[composed, ['ai']]]);
+    // Where the disk opens the file by its other form too, that is the same note.
+    let opens = true;
+    try { readFileSync(join(root, loose)); } catch { opens = false; }
+    assert.equal(plainPath(root, loose), opens ? composed : loose);
+    assert.deepEqual(opens ? scan(root, { paths: [loose] }).notes.map(note => note.path) : [composed], [composed]);
+  });
+
+  at('two files whose names differ only in form stay two', (root, context) => {
+    writeFileSync(join(root, '한.md'), 'one');
+    writeFileSync(join(root, '한.md'.normalize('NFD')), 'two');
+    if (readdirSync(root).filter(name => !name.startsWith('.')).length < 2) { context.skip('one file on this disk'); return; }
+    assert.equal(scan(root).notes.length, 2);
+  });
+
+  at('hasFile wants the name as it is written', root => {
+    mkdirSync(join(root, 'Docs'));
+    writeFileSync(join(root, 'Docs/a.md'), '');
+    assert.deepEqual(['Docs/a.md', 'Docs/A.md', 'docs/a.md', 'Docs', 'Docs/b.md'].map(path => hasFile(root, path)), [true, false, false, false, false]);
+  });
+}
+
+test('stored paths are relative, with / and without dots', () => {
+  for (const path of ['a.md', 'docs/한글.md', '.tow/x']) assert.ok(isStoredPath(path), path);
+  for (const path of ['', '/a', 'a//b', './a', 'a/../b', 'a\\b', 'C:/a', 'a/']) assert.ok(!isStoredPath(path), path);
+});

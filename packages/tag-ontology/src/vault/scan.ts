@@ -1,11 +1,12 @@
 // Which files of a vault are notes, and what `tag-ontology scan` reads from each (docs/cli.md, Notes).
 import { lstatSync, readdirSync, readFileSync } from 'node:fs';
-import { isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { isAbsolute, join, relative, resolve } from 'node:path';
 import { globToRegExp } from '../core/glob.ts';
 import { isIncludedNote } from '../core/ontology.ts';
 import { compareIssues, issue, type Issue } from '../core/validate.ts';
 import { readBody, type Heading } from './body.ts';
 import { frontmatterTags, readFrontmatter } from './frontmatter.ts';
+import { plainName, plainPath, posixPath } from './place.ts';
 
 export interface ScannedNote {
   path: string;
@@ -47,15 +48,16 @@ export function readNotes(root: string, options: ScanOptions = {}): { notes: Rea
   // Hidden entries and symbolic links are skipped: a Dirent describes the link itself, which is neither a file nor a folder.
   const walk = (path: string) => {
     for (const entry of readdirSync(join(root, path), { withFileTypes: true })) {
-      const child = path ? `${path}/${entry.name}` : entry.name;
+      const name = plainName(join(root, path), entry.name), child = path ? `${path}/${name}` : name;
       if (entry.name.startsWith('.') || matches(child)) continue;
       if (entry.isDirectory()) walk(child);
       else if (entry.isFile() && isIncludedNote(child)) found.add(child);
     }
   };
   for (const given of options.paths ?? ['.']) {
-    const path = relative(resolve(root), resolve(root, given)).split(sep).join('/');
-    if (path.startsWith('..') || isAbsolute(path)) throw new PathError(`${given} is outside the vault root.`);
+    const wanted = posixPath(relative(resolve(root), resolve(root, given)));
+    if (wanted.startsWith('..') || isAbsolute(wanted)) throw new PathError(`${given} is outside the vault root.`);
+    const path = plainPath(root, wanted);
     if (path && excluded(path)) continue;
     // Every part of the path is checked, folders on the way too: a link there could lead anywhere, outside the root as well.
     let stats = lstatSync(root);

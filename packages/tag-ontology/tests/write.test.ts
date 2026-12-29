@@ -1,0 +1,86 @@
+import assert from 'node:assert/strict';
+import fs, { lstatSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
+import { join } from 'node:path';
+import test from 'node:test';
+import { ChangedError, createFile, fileWrite, NotTextError, noteWrite, readText, replaceFile, writeAll, WriteError } from '../src/vault/index.ts';
+import { DISKS, folder } from './disks.ts';
+
+// Runs with some functions of node:fs replaced.
+function broken(changes: Partial<typeof fs>, run: () => void): void {
+  const old = Object.fromEntries(Object.keys(changes).map(name => [name, fs[name as keyof typeof fs]]));
+  Object.assign(fs, changes);
+  syncBuiltinESMExports();
+  try { run(); } finally { Object.assign(fs, old); syncBuiltinESMExports(); }
+}
+
+for (const disk of DISKS) {
+  test(`files are written whole, and nothing else is left (${disk})`, context => {
+    const root = folder(context, disk), file = join(root, '한글.json'), note = join(root, 'a.md');
+    createFile(file, 'one');
+    assert.throws(() => { createFile(file, 'two'); }, { code: 'EEXIST' });
+    replaceFile(file, 'three, longer');
+    writeFileSync(note, 'a long note');
+    const born = statSync(note).ino;
+    writeAll([noteWrite(note, 'a long note', 'short'), fileWrite(file, 'three, longer', 'four')]);
+    assert.deepEqual([readFileSync(note, 'utf8'), readFileSync(file, 'utf8'), statSync(note).ino], ['short', 'four', born], 'a note stays the same file');
+    // macOS keeps notes of its own beside files on USB disks.
+    assert.equal(readdirSync(root).filter(name => !name.startsWith('._')).length, 2);
+  });
+
+  test(`a note that something else saved is left to it (${disk})`, context => {
+    const root = folder(context, disk), [a, b] = [join(root, 'a.md'), join(root, 'b.md')];
+    writeFileSync(a, 'a');
+    writeFileSync(b, 'saved by Obsidian');
+    assert.throws(() => { writeAll([noteWrite(a, 'a', 'new'), noteWrite(b, 'b', 'new')]); }, (error: unknown) => error instanceof WriteError && error.cause instanceof ChangedError && error.file === b && !error.stuck.length);
+    assert.deepEqual([readFileSync(a, 'utf8'), readFileSync(b, 'utf8')], ['a', 'saved by Obsidian']);
+  });
+}
+
+test('a full disk leaves every file as it was, and names one it could not put back', context => {
+  const root = folder(context), files = ['a.md', 'b.md', 'c.json'].map(name => join(root, name)), before = files.map(file => `${file} before`), after = files.map(file => `${file} after, and longer`);
+  const reset = () => { files.forEach((file, i) => { writeFileSync(file, before[i]!); }); }, read = () => files.map(file => readFileSync(file, 'utf8'));
+  const writes = () => [noteWrite(files[0]!, before[0]!, after[0]!), noteWrite(files[1]!, before[1]!, after[1]!), fileWrite(files[2]!, before[2]!, after[2]!)];
+  const { writeSync, renameSync } = fs;
+  reset();
+  let calls = 0;
+  // The second note is cut off after three bytes.
+  broken({ writeSync: ((handle: number, buffer: Uint8Array, at: number, length: number, position: number) => {
+    if (++calls === 2) { writeSync(handle, buffer, at, 3, position); throw new Error('ENOSPC'); }
+    return writeSync(handle, buffer, at, length, position);
+  }) as typeof writeSync }, () => {
+    assert.throws(() => { writeAll(writes()); }, (error: unknown) => error instanceof WriteError && error.message === 'ENOSPC' && error.file === files[1] && !error.stuck.length);
+  });
+  assert.deepEqual(read(), before);
+
+  broken({ renameSync: () => { throw new Error('EPERM'); } }, () => { assert.throws(() => { writeAll(writes()); }, /EPERM/); });
+  assert.deepEqual(read(), before);
+  assert.equal(readdirSync(root).length, 3, 'no temporary file is left');
+  assert.equal(fs.renameSync, renameSync);
+
+  calls = 0;
+  broken({ writeSync: ((handle: number, buffer: Uint8Array, at: number, length: number, position: number) => {
+    if (++calls >= 2) throw new Error('EIO');
+    return writeSync(handle, buffer, at, length, position);
+  }) as typeof writeSync }, () => {
+    assert.throws(() => { writeAll(writes()); }, (error: unknown) => error instanceof WriteError && error.stuck.length === 2 && error.stuck[0] === files[1]);
+  });
+});
+
+test('a link is replaced by the file, and what it led to stays', { skip: process.platform === 'win32' }, context => {
+  const root = folder(context), target = join(root, 'target'), link = join(root, 'link');
+  writeFileSync(target, 'x', { mode: 0o600 });
+  symlinkSync(target, link);
+  replaceFile(link, 'y');
+  assert.deepEqual([readFileSync(target, 'utf8'), readFileSync(link, 'utf8'), lstatSync(link).isSymbolicLink()], ['x', 'y', false]);
+  replaceFile(target, 'z');
+  assert.equal(statSync(target).mode & 0o777, 0o600);
+});
+
+test('text in another encoding is not read as text', context => {
+  const root = folder(context), file = join(root, 'a.md');
+  writeFileSync(file, Buffer.from('\ufeffok\r\n'));
+  assert.equal(readText(file), '\ufeffok\r\n');
+  writeFileSync(file, Buffer.from([0xb3, 0xbb]));
+  assert.throws(() => readText(file), NotTextError);
+});
