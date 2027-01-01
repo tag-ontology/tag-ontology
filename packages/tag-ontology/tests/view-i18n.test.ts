@@ -129,6 +129,9 @@ test('non-English locales provide distinct localized text, pluralization, and re
     assert.equal(tPlural('graph.countRoots', 1), '1 корень');
     assert.equal(tPlural('graph.countRoots', 2), '2 корня');
     assert.equal(tPlural('graph.countRoots', 5), '5 корней');
+    assert.match(tPlural('sidebar.aliasNotesHint', 1, { tag: 'cat' }), /1 заметка/);
+    assert.match(tPlural('sidebar.aliasNotesHint', 2, { tag: 'cat' }), /2 заметки/);
+    assert.match(tPlural('sidebar.aliasNotesHint', 5, { tag: 'cat' }), /5 заметок/);
   } finally {
     setLocale('en');
   }
