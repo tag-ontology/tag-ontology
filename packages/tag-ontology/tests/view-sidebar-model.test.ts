@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Ontology, draftOf, type RawDictionary } from '../src/index.ts';
+import { Ontology, draftOf, emptyDraft, type RawDictionary } from '../src/index.ts';
 import { setLocale } from '../src/view/i18n/index.ts';
 import {
   INITIAL_HISTORY,
+  aliasCollisionMessages,
+  aliasCollisions,
+  aliasTaggedNotes,
   ancestorsToExpand,
   coerceLayout,
   currentView,
@@ -14,6 +17,8 @@ import {
   letterGroups,
   nameProblem,
   nameSuggestions,
+  pickerExclusion,
+  pickerExclusionHint,
   pickerSuggestions,
   pruneExpanded,
   renameTagInHistory,
@@ -80,4 +85,96 @@ test('suggestion, grouping, form, and fitInsets helpers work with NFC and locale
   assert.ok(deleteLines(dict, 'ai', 1).length >= 2);
   assert.deepEqual(fitInsets({ compact: false, legendHidden: false, toolsHeight: 0, statusHeight: 0, actionsHeight: 0 }), { top: 52, right: 88, bottom: 122, left: 92 });
   assert.deepEqual(fitInsets({ compact: true, legendHidden: true, toolsHeight: 40, statusHeight: 20, actionsHeight: 50 }), { top: 76, right: 88, bottom: 128, left: 48 });
+});
+
+test('nameSuggestions excludes aliases while aliasTaggedNotes reports notes using them', () => {
+  const dict: RawDictionary = {
+    cat: { description: '', broader: ['mammal'], aliases: ['feline', '고양이'] },
+    mammal: { description: '', broader: [] },
+  };
+  const model = new Ontology(dict, [
+    { path: 'a.md', tags: ['feline', 'FELINE', 'new-tag'] },
+    { path: 'b.md', tags: ['고양이'.normalize('NFD'), 'new-tag'] },
+    { path: 'c.md', tags: ['cat', 'feline'] },
+  ]);
+  assert.deepEqual(nameSuggestions(model, ''), [{ tag: 'new-tag', notes: 2 }]);
+  assert.deepEqual(nameSuggestions(model, 'fel'), []);
+  assert.deepEqual(aliasTaggedNotes(model, 'cat'), ['a.md', 'b.md']);
+  assert.deepEqual(aliasTaggedNotes(model, 'mammal'), []);
+});
+
+test('aliasCollisions matches validate name-collision rules without false positives on edits or renames', () => {
+  const dict: RawDictionary = {
+    cat: { description: '', broader: ['mammal'], aliases: ['feline', '한글'] },
+    dog: { description: '', broader: ['mammal'], aliases: ['canine'] },
+    mammal: { description: '', broader: [] },
+  };
+  setLocale('en');
+  assert.deepEqual(aliasCollisions(dict, draftOf(dict, 'cat'), 'cat'), []);
+  assert.deepEqual(
+    aliasCollisions(dict, { ...draftOf(dict, 'cat'), aliases: ['feline', 'dog'] }, 'cat'),
+    [{ alias: 'dog', kind: 'tag', target: 'dog' }],
+  );
+  assert.deepEqual(
+    aliasCollisions(dict, { ...draftOf(dict, 'cat'), aliases: ['cat'] }, 'cat'),
+    [{ alias: 'cat', kind: 'tag', target: 'cat' }],
+  );
+  assert.deepEqual(
+    aliasCollisions(dict, { ...draftOf(dict, 'cat'), aliases: ['CANINE', '한글'.normalize('NFD'), '한글'] }, 'cat'),
+    [
+      { alias: 'CANINE', kind: 'alias', target: 'dog' },
+      { alias: '한글', kind: 'duplicate', target: 'cat' },
+    ],
+  );
+  assert.deepEqual(
+    aliasCollisions(dict, { ...draftOf(dict, 'cat'), name: 'kitty', aliases: ['cat', 'feline'] }, 'cat'),
+    [],
+  );
+  const messages = aliasCollisionMessages(dict, { ...draftOf(dict, 'cat'), aliases: ['dog'] }, 'cat');
+  assert.equal(messages.length, 1);
+  assert.match(messages[0]!, /#dog/);
+});
+
+test('pickerExclusion explains cycle, self, and already-added exclusions', () => {
+  const dict: RawDictionary = {
+    animal: { description: '', broader: [] },
+    mammal: { description: '', broader: ['animal'] },
+    cat: { description: '', broader: ['mammal'], aliases: ['kitty'] },
+    catalog: { description: '', broader: [] },
+  };
+  const model = new Ontology(dict, []);
+  setLocale('en');
+  assert.deepEqual(pickerExclusion(model, dict, 'mammal', draftOf(dict, 'mammal'), 'parents', 'cat'), { tag: 'cat', reason: 'cycle-parent' });
+  assert.deepEqual(pickerExclusion(model, dict, 'mammal', draftOf(dict, 'mammal'), 'parents', 'kitty'), { tag: 'cat', reason: 'cycle-parent' });
+  assert.deepEqual(pickerExclusion(model, dict, 'mammal', draftOf(dict, 'mammal'), 'children', 'animal'), { tag: 'animal', reason: 'cycle-child' });
+  assert.deepEqual(
+    pickerExclusion(model, dict, undefined, { ...emptyDraft(['mammal']) }, 'children', 'animal'),
+    { tag: 'animal', reason: 'cycle-child' },
+  );
+  assert.deepEqual(pickerExclusion(model, dict, 'mammal', draftOf(dict, 'mammal'), 'parents', 'mammal'), { tag: 'mammal', reason: 'self' });
+  assert.deepEqual(pickerExclusion(model, dict, 'cat', draftOf(dict, 'cat'), 'parents', 'mammal'), { tag: 'mammal', reason: 'already-added' });
+  assert.equal(pickerExclusion(model, dict, 'mammal', draftOf(dict, 'mammal'), 'parents', 'missing'), undefined);
+  assert.equal(pickerExclusion(model, dict, 'mammal', draftOf(dict, 'mammal'), 'parents', 'catalog'), undefined);
+  assert.match(pickerExclusionHint(model, dict, 'mammal', draftOf(dict, 'mammal'), 'parents', 'cat') ?? '', /cycle/i);
+  assert.match(pickerExclusionHint(model, dict, 'mammal', draftOf(dict, 'mammal'), 'children', 'animal') ?? '', /cycle/i);
+
+  // Exact alias match on excluded tag must not be masked by an earlier prefix alias or truncated past 50 suggest hits.
+  const multiAlias: RawDictionary = {
+    mammal: { description: '', broader: [] },
+    cat: { description: '', broader: ['mammal'], aliases: ['feline-old', 'feline', 'kitty'] },
+    'feline-food': { description: '', broader: [] },
+  };
+  assert.deepEqual(
+    pickerExclusion(new Ontology(multiAlias, []), multiAlias, 'mammal', draftOf(multiAlias, 'mammal'), 'parents', 'feline'),
+    { tag: 'cat', reason: 'cycle-parent' },
+  );
+  const big: RawDictionary = { root: { description: '', broader: [] } };
+  for (let i = 0; i < 60; i++) {
+    big[`zz-${String(i).padStart(2, '0')}`] = { description: '', broader: [] };
+  }
+  big['zz-target'] = { description: '', broader: ['root'], aliases: ['zz'] };
+  assert.deepEqual(
+    pickerExclusion(new Ontology(big, []), big, 'root', draftOf(big, 'root'), 'parents', 'zz'),
+    { tag: 'zz-target', reason: 'cycle-parent' },
+  );
 });
