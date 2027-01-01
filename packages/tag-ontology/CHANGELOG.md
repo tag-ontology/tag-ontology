@@ -2,7 +2,7 @@
 
 Changes to the `tag-ontology` package (library and CLI). The [CLI contract](https://github.com/tag-ontology/tag-ontology/blob/main/docs/cli.md) defines every command, field and exit code.
 
-## Unreleased
+## 0.11.0 — 2027-01-02
 
 ### Added
 
@@ -12,6 +12,8 @@ Changes to the `tag-ontology` package (library and CLI). The [CLI contract](http
 
 - **Unregistered tag suggestions:** `nameSuggestions` now excludes note tags that match an existing dictionary tag's alias (case- and NFC-insensitive).
 - **Kebab-case validation message:** Clarified `sidebar.errKebabCase` across all 11 locales to specify ASCII `a–z`, `0–9`, `-` and how to turn off the setting for other scripts.
+
+[Full changelog](https://github.com/tag-ontology/tag-ontology/compare/tag-ontology-0.10.0...tag-ontology-0.11.0)
 
 ## 0.10.0 — 2026-12-29
 
