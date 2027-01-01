@@ -2,6 +2,16 @@
 
 Changes to the `@tag-ontology/ui` package, the browser graph views shared by the Tag Ontology editors.
 
+## 0.2.1 — 2027-01-02
+
+Built on `tag-ontology` `0.11.0`.
+
+### Changed
+
+- **Aligned core dependency:** Updated `tag-ontology` to `0.11.0` so editors receive the new sidebar guidance helpers and updated 11-locale messages without installing duplicate copies of `tag-ontology`.
+
+[Full changelog](https://github.com/tag-ontology/tag-ontology/compare/tag-ontology-ui-0.2.0...tag-ontology-ui-0.2.1)
+
 ## 0.2.0 — 2026-12-29
 
 Built on `tag-ontology` `0.10.0`.
